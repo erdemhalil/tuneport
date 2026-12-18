@@ -1,0 +1,253 @@
+{
+  "href": "https://api.spotify.com/v1/me/tracks?offset=1&limit=5",
+  "items": [
+    {
+      "added_at": "2024-01-15T12:00:00Z",
+      "track": {
+        "album": {
+          "album_type": "album",
+          "artists": [
+            {
+              "external_urls": {
+                "spotify": "https://open.spotify.com/artist/0OdUWJ0sBjDrqHygGUXeCF"
+              },
+              "href": "https://api.spotify.com/v1/artists/0OdUWJ0sBjDrqHygGUXeCF",
+              "id": "0OdUWJ0sBjDrqHygGUXeCF",
+              "name": "Artist A",
+              "type": "artist",
+              "uri": "spotify:artist:0OdUWJ0sBjDrqHygGUXeCF"
+            }
+          ],
+          "available_markets": ["US", "GB"],
+          "external_urls": {
+            "spotify": "https://open.spotify.com/album/4N1G4h3n0k2XJ0m9X6ZQ6r"
+          },
+          "href": "https://api.spotify.com/v1/albums/4N1G4h3n0k2XJ0m9X6ZQ6r",
+          "id": "4N1G4h3n0k2XJ0m9X6ZQ6r",
+          "images": [
+            {
+              "height": 640,
+              "url": "https://i.scdn.co/image/ab67616d0000b273album-cover",
+              "width": 640
+            },
+            {
+              "height": 300,
+              "url": "https://i.scdn.co/image/ab67616d00001e02album-cover",
+              "width": 300
+            }
+          ],
+          "name": "Test Album",
+          "release_date": "2010-05-18",
+          "release_date_precision": "day",
+          "total_tracks": 10,
+          "type": "album",
+          "uri": "spotify:album:4N1G4h3n0k2XJ0m9X6ZQ6r"
+        },
+        "artists": [
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/0OdUWJ0sBjDrqHygGUXeCF"
+            },
+            "href": "https://api.spotify.com/v1/artists/0OdUWJ0sBjDrqHygGUXeCF",
+            "id": "0OdUWJ0sBjDrqHygGUXeCF",
+            "name": "Artist A",
+            "type": "artist",
+            "uri": "spotify:artist:0OdUWJ0sBjDrqHygGUXeCF"
+          },
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/1vCWHaC5f2uS3yhpwWbIA6"
+            },
+            "href": "https://api.spotify.com/v1/artists/1vCWHaC5f2uS3yhpwWbIA6",
+            "id": "1vCWHaC5f2uS3yhpwWbIA6",
+            "name": "Artist B",
+            "type": "artist",
+            "uri": "spotify:artist:1vCWHaC5f2uS3yhpwWbIA6"
+          }
+        ],
+        "disc_number": 1,
+        "duration_ms": 210000,
+        "explicit": true,
+        "external_ids": {
+          "isrc": "USUG11002664"
+        },
+        "external_urls": {
+          "spotify": "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp"
+        },
+        "href": "https://api.spotify.com/v1/tracks/3n3Ppam7vgaVa1iaRUc9Lp",
+        "id": "3n3Ppam7vgaVa1iaRUc9Lp",
+        "is_local": false,
+        "is_playable": true,
+        "name": "Test Song",
+        "popularity": 55,
+        "preview_url": null,
+        "track_number": 1,
+        "type": "track",
+        "uri": "spotify:track:3n3Ppam7vgaVa1iaRUc9Lp"
+      }
+    },
+    {
+      "added_at": "2024-02-01T08:30:00Z",
+      "track": null
+    },
+    {
+      "added_at": "2024-02-14T09:45:00Z",
+      "track": {
+        "album": {
+          "album_type": "single",
+          "artists": [
+            {
+              "external_urls": {
+                "spotify": "https://open.spotify.com/artist/2TpxZ7JUBn3uw46aR7qd6V"
+              },
+              "href": "https://api.spotify.com/v1/artists/2TpxZ7JUBn3uw46aR7qd6V",
+              "id": "2TpxZ7JUBn3uw46aR7qd6V",
+              "name": "Solo",
+              "type": "artist",
+              "uri": "spotify:artist:2TpxZ7JUBn3uw46aR7qd6V"
+            }
+          ],
+          "available_markets": ["US"],
+          "external_urls": {
+            "spotify": "https://open.spotify.com/album/1x1x1x1x1x1x1x1x1x1x1x1"
+          },
+          "href": "https://api.spotify.com/v1/albums/1x1x1x1x1x1x1x1x1x1x1x1",
+          "id": "1x1x1x1x1x1x1x1x1x1x1x1",
+          "images": [],
+          "name": "Single",
+          "release_date": "2023-06-02",
+          "release_date_precision": "day",
+          "total_tracks": 1,
+          "type": "album",
+          "uri": "spotify:album:1x1x1x1x1x1x1x1x1x1x1x1"
+        },
+        "artists": [
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/2TpxZ7JUBn3uw46aR7qd6V"
+            },
+            "href": "https://api.spotify.com/v1/artists/2TpxZ7JUBn3uw46aR7qd6V",
+            "id": "2TpxZ7JUBn3uw46aR7qd6V",
+            "name": "Solo",
+            "type": "artist",
+            "uri": "spotify:artist:2TpxZ7JUBn3uw46aR7qd6V"
+          }
+        ],
+        "disc_number": 1,
+        "duration_ms": 185000,
+        "explicit": false,
+        "external_ids": {
+          "isrc": "USUG11002665"
+        },
+        "external_urls": {
+          "spotify": "https://open.spotify.com/track/2TpxZ7JUBn3uw46aR7qd6V"
+        },
+        "href": "https://api.spotify.com/v1/tracks/2TpxZ7JUBn3uw46aR7qd6V",
+        "id": "2TpxZ7JUBn3uw46aR7qd6V",
+        "is_local": false,
+        "is_playable": true,
+        "name": "Solo Song",
+        "popularity": 20,
+        "preview_url": null,
+        "track_number": 1,
+        "type": "track",
+        "uri": "spotify:track:2TpxZ7JUBn3uw46aR7qd6V"
+      }
+    },
+    {
+      "added_at": "2024-03-02T10:15:00Z",
+      "track": {
+        "album": {
+          "album_type": "album",
+          "artists": [],
+          "available_markets": [],
+          "external_urls": {},
+          "href": "https://api.spotify.com/v1/albums/local-album",
+          "id": "local-album",
+          "images": [],
+          "name": "Local Files",
+          "release_date": "2012-01-01",
+          "release_date_precision": "day",
+          "total_tracks": 1,
+          "type": "album",
+          "uri": "spotify:album:local-album"
+        },
+        "artists": [
+          {
+            "external_urls": {},
+            "href": null,
+            "id": null,
+            "name": "Local Artist",
+            "type": "artist",
+            "uri": null
+          }
+        ],
+        "disc_number": 1,
+        "duration_ms": 199000,
+        "explicit": false,
+        "external_ids": {},
+        "external_urls": {},
+        "href": null,
+        "id": null,
+        "is_local": true,
+        "name": "Local File Song",
+        "popularity": 0,
+        "preview_url": null,
+        "track_number": 1,
+        "type": "track",
+        "uri": null
+      }
+    },
+    {
+      "added_at": "2024-03-11T18:20:00Z",
+      "track": {
+        "album": {
+          "album_type": "album",
+          "artists": [],
+          "available_markets": ["US"],
+          "external_urls": {
+            "spotify": "https://open.spotify.com/show/5CfCWKI5pZ28U0uOzXkDHe"
+          },
+          "href": "https://api.spotify.com/v1/shows/5CfCWKI5pZ28U0uOzXkDHe",
+          "id": "5CfCWKI5pZ28U0uOzXkDHe",
+          "images": [
+            {
+              "height": 640,
+              "url": "https://i.scdn.co/image/episode-cover",
+              "width": 640
+            }
+          ],
+          "name": "A Podcast",
+          "release_date": "2024-03-10",
+          "release_date_precision": "day",
+          "total_tracks": 12,
+          "type": "show",
+          "uri": "spotify:show:5CfCWKI5pZ28U0uOzXkDHe"
+        },
+        "artists": [],
+        "disc_number": 1,
+        "duration_ms": 1800000,
+        "explicit": false,
+        "external_ids": {},
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/512ojhOuo1ktJprKbVcKyQ"
+        },
+        "href": "https://api.spotify.com/v1/episodes/512ojhOuo1ktJprKbVcKyQ",
+        "id": "512ojhOuo1ktJprKbVcKyQ",
+        "is_local": false,
+        "is_playable": true,
+        "name": "Podcast Episode",
+        "popularity": 0,
+        "preview_url": null,
+        "track_number": 1,
+        "type": "episode",
+        "uri": "spotify:episode:512ojhOuo1ktJprKbVcKyQ"
+      }
+    }
+  ],
+  "limit": 5,
+  "next": "https://api.spotify.com/v1/me/tracks?offset=6&limit=5",
+  "offset": 1,
+  "previous": "https://api.spotify.com/v1/me/tracks?offset=0&limit=5",
+  "total": 137
+}

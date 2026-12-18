@@ -1,0 +1,85 @@
+{
+  "href": "https://api.spotify.com/v1/me/tracks?offset=0&limit=1",
+  "items": [
+    {
+      "added_at": "2024-01-15T12:00:00Z",
+      "track": {
+        "album": {
+          "album_type": "album",
+          "artists": [
+            {
+              "external_urls": {
+                "spotify": "https://open.spotify.com/artist/0OdUWJ0sBjDrqHygGUXeCF"
+              },
+              "href": "https://api.spotify.com/v1/artists/0OdUWJ0sBjDrqHygGUXeCF",
+              "id": "0OdUWJ0sBjDrqHygGUXeCF",
+              "name": "Band of Horses",
+              "type": "artist",
+              "uri": "spotify:artist:0OdUWJ0sBjDrqHygGUXeCF"
+            }
+          ],
+          "available_markets": ["US", "GB"],
+          "external_urls": {
+            "spotify": "https://open.spotify.com/album/4N1G4h3n0k2XJ0m9X6ZQ6r"
+          },
+          "href": "https://api.spotify.com/v1/albums/4N1G4h3n0k2XJ0m9X6ZQ6r",
+          "id": "4N1G4h3n0k2XJ0m9X6ZQ6r",
+          "images": [
+            {
+              "height": 640,
+              "url": "https://i.scdn.co/image/ab67616d0000b273probe-album-cover",
+              "width": 640
+            },
+            {
+              "height": 300,
+              "url": "https://i.scdn.co/image/ab67616d00001e02probe-album-cover",
+              "width": 300
+            }
+          ],
+          "name": "Probe Album",
+          "release_date": "2010-05-18",
+          "release_date_precision": "day",
+          "total_tracks": 10,
+          "type": "album",
+          "uri": "spotify:album:4N1G4h3n0k2XJ0m9X6ZQ6r"
+        },
+        "artists": [
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/0OdUWJ0sBjDrqHygGUXeCF"
+            },
+            "href": "https://api.spotify.com/v1/artists/0OdUWJ0sBjDrqHygGUXeCF",
+            "id": "0OdUWJ0sBjDrqHygGUXeCF",
+            "name": "Band of Horses",
+            "type": "artist",
+            "uri": "spotify:artist:0OdUWJ0sBjDrqHygGUXeCF"
+          }
+        ],
+        "disc_number": 1,
+        "duration_ms": 210000,
+        "explicit": false,
+        "external_ids": {
+          "isrc": "USUG11002663"
+        },
+        "external_urls": {
+          "spotify": "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp"
+        },
+        "href": "https://api.spotify.com/v1/tracks/3n3Ppam7vgaVa1iaRUc9Lp",
+        "id": "3n3Ppam7vgaVa1iaRUc9Lp",
+        "is_local": false,
+        "is_playable": true,
+        "name": "Probe Song",
+        "popularity": 42,
+        "preview_url": null,
+        "track_number": 1,
+        "type": "track",
+        "uri": "spotify:track:3n3Ppam7vgaVa1iaRUc9Lp"
+      }
+    }
+  ],
+  "limit": 1,
+  "next": "https://api.spotify.com/v1/me/tracks?offset=1&limit=1",
+  "offset": 0,
+  "previous": null,
+  "total": 137
+}

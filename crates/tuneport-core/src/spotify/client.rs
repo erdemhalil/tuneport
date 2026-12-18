@@ -30,6 +30,11 @@ const PROACTIVE_REFRESH_MARGIN: Duration = Duration::from_secs(60);
 /// rate limit cannot loop forever.
 const MAX_RATE_LIMIT_RETRIES: u8 = 1;
 
+/// Longest `Retry-After` delay honored in-process. Longer waits are surfaced
+/// as [`Error::RateLimited`] immediately instead of blocking a request (and
+/// potentially the UI) for an unbounded time.
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
+
 /// Configuration for a [`SpotifyClient`].
 ///
 /// Client id and redirect URI come from app config (`spotify_client_id`,
@@ -234,16 +239,13 @@ impl SpotifyClient {
             if status == StatusCode::TOO_MANY_REQUESTS {
                 let retry_after = parse_retry_after(response.headers());
                 let retry_after_secs = retry_after.map(duration_ceil_secs);
-                if retried_after_429 >= MAX_RATE_LIMIT_RETRIES {
+                let retryable = retried_after_429 < MAX_RATE_LIMIT_RETRIES;
+                let Some(delay) =
+                    retry_after.filter(|delay| retryable && *delay <= MAX_RETRY_AFTER)
+                else {
                     return Err(Error::RateLimited {
                         endpoint: url,
                         retry_after_secs,
-                    });
-                }
-                let Some(delay) = retry_after else {
-                    return Err(Error::RateLimited {
-                        endpoint: url,
-                        retry_after_secs: None,
                     });
                 };
                 retried_after_429 += 1;
@@ -274,7 +276,7 @@ impl SpotifyClient {
         }
     }
 
-    fn api_url(&self, path: &str) -> String {
+    pub(super) fn api_url(&self, path: &str) -> String {
         let base = self.config.api_base_url.trim_end_matches('/');
         let path = path.trim_start_matches('/');
         format!("{base}/{path}")
@@ -998,6 +1000,46 @@ mod tests {
             other => panic!("unexpected error: {other:?}"),
         }
         assert_eq!(server.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn rate_limit_retry_after_above_cap_returns_rate_limited_without_sleeping() {
+        let dir = TestDir::new();
+        let server = TestServer::start(vec![
+            ScriptedResponse::json(429, r#"{}"#).with_header("retry-after", "120"),
+            ScriptedResponse::json(200, r#"{"ok":true}"#),
+        ])
+        .await;
+        let config = base_config(&server, &dir);
+        let client = client_with_session(
+            config,
+            "initial-refresh-token",
+            Some(("valid-access-token", Duration::from_secs(3600))),
+        );
+
+        let started = Instant::now();
+        let error = client.get_json::<Value>("/v1/test").await.unwrap_err();
+        let elapsed = started.elapsed();
+
+        match &error {
+            Error::RateLimited {
+                endpoint,
+                retry_after_secs,
+            } => {
+                assert_eq!(endpoint, &server.url("/v1/test"));
+                assert_eq!(*retry_after_secs, Some(120));
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "over-cap Retry-After must not sleep, elapsed={elapsed:?}"
+        );
+        assert_eq!(
+            server.requests().len(),
+            1,
+            "over-cap Retry-After must not retry in-process"
+        );
     }
 
     #[tokio::test]

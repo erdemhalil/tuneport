@@ -59,13 +59,20 @@ pub enum Error {
         source: reqwest::Error,
     },
 
-    /// The token endpoint rejected a token request. The raw response body is
-    /// kept for diagnostics but deliberately omitted from `Display`.
-    #[error("token endpoint {endpoint} returned HTTP {status}")]
+    /// The token endpoint rejected a token request. Only an allowlisted
+    /// OAuth error code is retained; the raw response body is dropped so it
+    /// can never leak through `Display` or `Debug`.
+    #[error(
+        "token endpoint {endpoint} returned HTTP {status}{}",
+        .oauth_error
+            .as_deref()
+            .map(|code| format!(" ({code})"))
+            .unwrap_or_default()
+    )]
     TokenEndpoint {
         endpoint: String,
         status: u16,
-        body: String,
+        oauth_error: Option<String>,
     },
 
     #[error("failed to decode token response from {endpoint}: {source}")]
@@ -138,6 +145,22 @@ pub enum Error {
         #[source]
         source: serde_json::Error,
     },
+
+    #[error("Spotify API response from {endpoint} had an unexpected shape: {reason}")]
+    ApiShape {
+        endpoint: String,
+        reason: &'static str,
+    },
+
+    #[error("invalid limit {limit} for Spotify {operation}; expected 1..={max}")]
+    InvalidLimit {
+        operation: &'static str,
+        limit: u32,
+        max: u32,
+    },
+
+    #[error("invalid Spotify playlist id {id:?}: expected non-empty ASCII letters or digits")]
+    InvalidPlaylistId { id: String },
 
     #[error(
         "Spotify API request to {endpoint} was rate limited{}",

@@ -85,7 +85,7 @@ pub enum Error {
     #[error("failed to open the system browser: {0}")]
     BrowserOpen(#[source] std::io::Error),
 
-    #[error("could not resolve the system config directory for the Spotify token store")]
+    #[error("could not resolve the system config directory")]
     ConfigDirUnavailable,
 
     #[error("Spotify token store operation `{operation}` failed for {path}: {source}")]
@@ -235,6 +235,62 @@ pub enum Error {
         #[source]
         source: Box<yt_dlp::error::Error>,
     },
+
+    /// A SQLite operation failed.
+    #[error("SQLite operation `{operation}` failed: {source}")]
+    Database {
+        operation: &'static str,
+        #[source]
+        source: rusqlite::Error,
+    },
+
+    /// The in-process store mutex was poisoned by a panicking thread.
+    #[error("the queue store lock is poisoned")]
+    StoreLockPoisoned,
+
+    /// SQLite did not switch the database file into WAL mode.
+    #[error("SQLite database at {path} did not enable WAL mode (got {mode:?})")]
+    WalModeNotEnabled { path: PathBuf, mode: String },
+
+    /// The database schema is newer than this binary supports.
+    #[error("database schema version {found} is newer than supported version {supported}")]
+    UnsupportedSchema { found: i64, supported: i64 },
+
+    /// Failed to encode or decode JSON persisted in the store or audit log.
+    #[error("failed to process JSON for {context}: {source}")]
+    Json {
+        context: &'static str,
+        #[source]
+        source: serde_json::Error,
+    },
+
+    /// A job id was not found in the store.
+    #[error("download job {job_id} not found")]
+    JobNotFound { job_id: String },
+
+    /// A requested state transition is illegal in the queue state machine.
+    #[error("illegal job state transition for job {job_id}: {from} -> {to}")]
+    InvalidTransition {
+        job_id: String,
+        from: &'static str,
+        to: &'static str,
+    },
+
+    /// A persisted job row could not be decoded into a valid state.
+    #[error("stored job {job_id} has invalid data: {detail}")]
+    InvalidStoredState { job_id: String, detail: String },
+
+    /// A progress update targeted a job that is not `Active`.
+    #[error("cannot update progress for job {job_id}: job is {state}, not active")]
+    ProgressOnInactiveJob { job_id: String, state: &'static str },
+
+    /// A progress percentage was outside `0..=100`.
+    #[error("invalid progress {progress} for job {job_id}; expected 0..=100")]
+    InvalidProgress { job_id: String, progress: u8 },
+
+    /// A computed destination escaped the configured music directory.
+    #[error("destination filename {filename:?} escapes music directory {}", root.display())]
+    Confinement { root: PathBuf, filename: String },
 }
 
 impl Error {

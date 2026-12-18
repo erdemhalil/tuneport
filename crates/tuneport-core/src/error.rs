@@ -59,7 +59,9 @@ pub enum Error {
         source: reqwest::Error,
     },
 
-    #[error("token endpoint {endpoint} returned HTTP {status}: {body}")]
+    /// The token endpoint rejected a token request. The raw response body is
+    /// kept for diagnostics but deliberately omitted from `Display`.
+    #[error("token endpoint {endpoint} returned HTTP {status}")]
     TokenEndpoint {
         endpoint: String,
         status: u16,
@@ -75,6 +77,78 @@ pub enum Error {
 
     #[error("failed to open the system browser: {0}")]
     BrowserOpen(#[source] std::io::Error),
+
+    #[error("could not resolve the system config directory for the Spotify token store")]
+    ConfigDirUnavailable,
+
+    #[error("Spotify token store operation `{operation}` failed for {path}: {source}")]
+    TokenStore {
+        path: PathBuf,
+        operation: &'static str,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("failed to encode Spotify token file at {path}: {source}")]
+    TokenStoreEncode {
+        path: PathBuf,
+        #[source]
+        source: serde_json::Error,
+    },
+
+    #[error(
+        "saved Spotify token file at {path} is malformed; reconnect Spotify to sign in: {source}"
+    )]
+    TokenStoreMalformed {
+        path: PathBuf,
+        #[source]
+        source: serde_json::Error,
+    },
+
+    #[error(
+        "saved Spotify token file at {path} is invalid; reconnect Spotify to sign in: {reason}"
+    )]
+    TokenStoreInvalid { path: PathBuf, reason: String },
+
+    #[error("Spotify token endpoint {endpoint} did not return a refresh token")]
+    MissingRefreshToken { endpoint: String },
+
+    #[error(
+        "Spotify token refresh at {endpoint} failed with HTTP {status}{}",
+        .oauth_error
+            .as_deref()
+            .map(|code| format!(" ({code})"))
+            .unwrap_or_default()
+    )]
+    RefreshFailed {
+        endpoint: String,
+        status: u16,
+        oauth_error: Option<String>,
+    },
+
+    #[error("Spotify reconnection required: {reason}")]
+    ReconnectRequired { reason: String },
+
+    #[error("Spotify API request to {endpoint} failed with HTTP {status}")]
+    ApiStatus { endpoint: String, status: u16 },
+
+    #[error("failed to decode Spotify API response from {endpoint}: {source}")]
+    ApiDecode {
+        endpoint: String,
+        #[source]
+        source: serde_json::Error,
+    },
+
+    #[error(
+        "Spotify API request to {endpoint} was rate limited{}",
+        .retry_after_secs
+            .map(|secs| format!(" (retry after {secs}s)"))
+            .unwrap_or_default()
+    )]
+    RateLimited {
+        endpoint: String,
+        retry_after_secs: Option<u64>,
+    },
 }
 
 /// Convenience result alias used throughout the core crate.

@@ -182,12 +182,15 @@ async fn main() -> ExitCode {
         Err(Error::TokenEndpoint {
             endpoint,
             status,
-            body,
+            oauth_error,
         }) => {
             eprintln!("PKCE_VALIDATE_FIRST: FAILED");
             eprintln!("token_endpoint: {endpoint}");
             eprintln!("http_status: {status}");
-            eprintln!("error_body: {body}");
+            eprintln!(
+                "oauth_error: {}",
+                oauth_error.as_deref().unwrap_or("(none)")
+            );
             ExitCode::FAILURE
         }
         Err(error) => {

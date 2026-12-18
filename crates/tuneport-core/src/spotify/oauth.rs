@@ -148,15 +148,17 @@ pub async fn exchange_authorization_code(
     })?;
 
     if !status.is_success() {
+        let oauth_error = parse_oauth_error_code(&body);
         tracing::debug!(
             endpoint = token_endpoint,
             status = status.as_u16(),
-            "token endpoint rejected request"
+            oauth_error = oauth_error.as_deref(),
+            "authorization_code token endpoint rejected request"
         );
         return Err(Error::TokenEndpoint {
             endpoint: token_endpoint.to_owned(),
             status: status.as_u16(),
-            body: String::from_utf8_lossy(&body).into_owned(),
+            oauth_error,
         });
     }
 
@@ -497,10 +499,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn exchange_surfaces_token_endpoint_error_status_and_body() {
+    async fn exchange_surfaces_contextual_error_without_leaking_response_body() {
         let (endpoint, recorded, handle) = spawn_token_server(
             StatusCode::BAD_REQUEST,
-            r#"{"error":"invalid_grant","error_description":"Invalid authorization code"}"#,
+            r#"{"error":"invalid_grant","error_description":"Invalid authorization code (code=auth-code-secret)","echo":"body-secret-sentinel"}"#,
         )
         .await;
         let http = Client::new();
@@ -516,20 +518,52 @@ mod tests {
             .unwrap_err();
         handle.abort();
 
-        match error {
+        match &error {
             Error::TokenEndpoint {
                 endpoint: error_endpoint,
                 status,
-                body,
+                oauth_error,
             } => {
-                assert_eq!(error_endpoint, endpoint);
-                assert_eq!(status, 400);
-                assert!(body.contains("invalid_grant"));
-                assert!(body.contains("Invalid authorization code"));
+                assert_eq!(error_endpoint, &endpoint);
+                assert_eq!(*status, 400);
+                assert_eq!(oauth_error.as_deref(), Some("invalid_grant"));
             }
             other => panic!("unexpected error: {other:?}"),
         }
+        let rendered = format!("{error} {error:?}");
+        assert!(!rendered.contains("body-secret-sentinel"));
+        assert!(!rendered.contains("auth-code-secret"));
+        assert!(!rendered.contains("Invalid authorization code"));
+        assert!(error.to_string().contains("invalid_grant"));
         assert!(recorded.lock().unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn exchange_does_not_echo_unknown_error_codes_from_response_body() {
+        let (endpoint, _recorded, handle) = spawn_token_server(
+            StatusCode::BAD_REQUEST,
+            r#"{"error":"body-secret-sentinel","error_description":"echo me not"}"#,
+        )
+        .await;
+        let http = Client::new();
+        let params = TokenExchangeParams {
+            client_id: "client-123",
+            code: "auth-code-456",
+            redirect_uri: "http://127.0.0.1:8888/callback",
+            code_verifier: "verifier-789",
+        };
+
+        let error = exchange_authorization_code(&http, &endpoint, &params)
+            .await
+            .unwrap_err();
+        handle.abort();
+
+        match &error {
+            Error::TokenEndpoint { oauth_error, .. } => assert_eq!(*oauth_error, None),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert!(!format!("{error} {error:?}").contains("body-secret-sentinel"));
+        assert!(!format!("{error} {error:?}").contains("echo me not"));
     }
 
     #[tokio::test]
@@ -724,12 +758,13 @@ mod tests {
         let error = Error::TokenEndpoint {
             endpoint: "https://accounts.example/token".into(),
             status: 400,
-            body: r#"{"error":"invalid_grant","echo":"raw-body-secret"}"#.into(),
+            oauth_error: Some("invalid_grant".into()),
         };
         assert_eq!(
             error.to_string(),
-            "token endpoint https://accounts.example/token returned HTTP 400"
+            "token endpoint https://accounts.example/token returned HTTP 400 (invalid_grant)"
         );
         assert!(!error.to_string().contains("raw-body-secret"));
+        assert!(!format!("{error:?}").contains("raw-body-secret"));
     }
 }

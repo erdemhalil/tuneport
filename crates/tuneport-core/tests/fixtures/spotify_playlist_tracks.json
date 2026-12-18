@@ -1,0 +1,211 @@
+{
+  "href": "https://api.spotify.com/v1/playlists/0lAuZbFkGxFk9vQ6mQxYxZ/tracks?offset=0&limit=100",
+  "items": [
+    {
+      "added_at": "2024-04-01T11:00:00Z",
+      "added_by": {
+        "external_urls": {
+          "spotify": "https://open.spotify.com/user/spotify"
+        },
+        "href": "https://api.spotify.com/v1/users/spotify",
+        "id": "spotify",
+        "type": "user",
+        "uri": "spotify:user:spotify"
+      },
+      "is_local": false,
+      "primary_color": null,
+      "track": {
+        "album": {
+          "album_type": "album",
+          "artists": [
+            {
+              "external_urls": {
+                "spotify": "https://open.spotify.com/artist/4uLU6hMCjMI75M1A2tKUQC"
+              },
+              "href": "https://api.spotify.com/v1/artists/4uLU6hMCjMI75M1A2tKUQC",
+              "id": "4uLU6hMCjMI75M1A2tKUQC",
+              "name": "Artist C",
+              "type": "artist",
+              "uri": "spotify:artist:4uLU6hMCjMI75M1A2tKUQC"
+            }
+          ],
+          "available_markets": ["US", "GB"],
+          "external_urls": {
+            "spotify": "https://open.spotify.com/album/6J5s1t9KcV5Vn2k8dQ0hQx"
+          },
+          "href": "https://api.spotify.com/v1/albums/6J5s1t9KcV5Vn2k8dQ0hQx",
+          "id": "6J5s1t9KcV5Vn2k8dQ0hQx",
+          "images": [
+            {
+              "height": 640,
+              "url": "https://i.scdn.co/image/ab67616d0000b273playlist-album-cover",
+              "width": 640
+            },
+            {
+              "height": 300,
+              "url": "https://i.scdn.co/image/ab67616d00001e02playlist-album-cover",
+              "width": 300
+            }
+          ],
+          "name": "Playlist Album",
+          "release_date": "2015-09-25",
+          "release_date_precision": "day",
+          "total_tracks": 11,
+          "type": "album",
+          "uri": "spotify:album:6J5s1t9KcV5Vn2k8dQ0hQx"
+        },
+        "artists": [
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/4uLU6hMCjMI75M1A2tKUQC"
+            },
+            "href": "https://api.spotify.com/v1/artists/4uLU6hMCjMI75M1A2tKUQC",
+            "id": "4uLU6hMCjMI75M1A2tKUQC",
+            "name": "Artist C",
+            "type": "artist",
+            "uri": "spotify:artist:4uLU6hMCjMI75M1A2tKUQC"
+          },
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/7fTabW0R2C7c2k5m9GxH2s"
+            },
+            "href": "https://api.spotify.com/v1/artists/7fTabW0R2C7c2k5m9GxH2s",
+            "id": "7fTabW0R2C7c2k5m9GxH2s",
+            "name": "Artist D",
+            "type": "artist",
+            "uri": "spotify:artist:7fTabW0R2C7c2k5m9GxH2s"
+          }
+        ],
+        "disc_number": 1,
+        "duration_ms": 245000,
+        "explicit": false,
+        "external_ids": {
+          "isrc": "USUG11002666"
+        },
+        "external_urls": {
+          "spotify": "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"
+        },
+        "href": "https://api.spotify.com/v1/tracks/4uLU6hMCjMI75M1A2tKUQC",
+        "id": "4uLU6hMCjMI75M1A2tKUQC",
+        "is_local": false,
+        "is_playable": true,
+        "name": "Playlist Song One",
+        "popularity": 70,
+        "preview_url": null,
+        "track_number": 1,
+        "type": "track",
+        "uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC"
+      },
+      "video_thumbnail": {
+        "url": null
+      }
+    },
+    {
+      "added_at": "2024-04-02T11:00:00Z",
+      "added_by": {
+        "external_urls": {
+          "spotify": "https://open.spotify.com/user/spotify"
+        },
+        "href": "https://api.spotify.com/v1/users/spotify",
+        "id": "spotify",
+        "type": "user",
+        "uri": "spotify:user:spotify"
+      },
+      "is_local": false,
+      "primary_color": null,
+      "track": null,
+      "video_thumbnail": {
+        "url": null
+      }
+    },
+    {
+      "added_at": "2024-04-03T11:00:00Z",
+      "added_by": {
+        "external_urls": {
+          "spotify": "https://open.spotify.com/user/spotify"
+        },
+        "href": "https://api.spotify.com/v1/users/spotify",
+        "id": "spotify",
+        "type": "user",
+        "uri": "spotify:user:spotify"
+      },
+      "is_local": false,
+      "primary_color": null,
+      "track": {
+        "album": {
+          "album_type": "single",
+          "artists": [
+            {
+              "external_urls": {
+                "spotify": "https://open.spotify.com/artist/0kQ0z6t1gB9y0mH1kK2xQe"
+              },
+              "href": "https://api.spotify.com/v1/artists/0kQ0z6t1gB9y0mH1kK2xQe",
+              "id": "0kQ0z6t1gB9y0mH1kK2xQe",
+              "name": "Artist E",
+              "type": "artist",
+              "uri": "spotify:artist:0kQ0z6t1gB9y0mH1kK2xQe"
+            }
+          ],
+          "available_markets": ["US"],
+          "external_urls": {
+            "spotify": "https://open.spotify.com/album/7Hq2b3k8lV9nM1pQ2rS3tU"
+          },
+          "href": "https://api.spotify.com/v1/albums/7Hq2b3k8lV9nM1pQ2rS3tU",
+          "id": "7Hq2b3k8lV9nM1pQ2rS3tU",
+          "images": [
+            {
+              "height": 640,
+              "url": "https://i.scdn.co/image/ab67616d0000b273single-cover",
+              "width": 640
+            }
+          ],
+          "name": "Playlist Single",
+          "release_date": "2022-02-11",
+          "release_date_precision": "day",
+          "total_tracks": 1,
+          "type": "album",
+          "uri": "spotify:album:7Hq2b3k8lV9nM1pQ2rS3tU"
+        },
+        "artists": [
+          {
+            "external_urls": {
+              "spotify": "https://open.spotify.com/artist/0kQ0z6t1gB9y0mH1kK2xQe"
+            },
+            "href": "https://api.spotify.com/v1/artists/0kQ0z6t1gB9y0mH1kK2xQe",
+            "id": "0kQ0z6t1gB9y0mH1kK2xQe",
+            "name": "Artist E",
+            "type": "artist",
+            "uri": "spotify:artist:0kQ0z6t1gB9y0mH1kK2xQe"
+          }
+        ],
+        "disc_number": 1,
+        "duration_ms": 198000,
+        "explicit": true,
+        "external_ids": {
+          "isrc": "USUG11002667"
+        },
+        "external_urls": {
+          "spotify": "https://open.spotify.com/track/1c8d5f3g7h9j2k4m6n8p0q"
+        },
+        "href": "https://api.spotify.com/v1/tracks/1c8d5f3g7h9j2k4m6n8p0q",
+        "id": "1c8d5f3g7h9j2k4m6n8p0q",
+        "is_local": false,
+        "is_playable": true,
+        "name": "Playlist Song Two",
+        "popularity": 12,
+        "preview_url": null,
+        "track_number": 1,
+        "type": "track",
+        "uri": "spotify:track:1c8d5f3g7h9j2k4m6n8p0q"
+      },
+      "video_thumbnail": {
+        "url": null
+      }
+    }
+  ],
+  "limit": 100,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 3
+}

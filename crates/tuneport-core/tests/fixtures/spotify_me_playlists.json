@@ -1,0 +1,111 @@
+{
+  "href": "https://api.spotify.com/v1/me/playlists?offset=0&limit=20",
+  "items": [
+    {
+      "collaborative": false,
+      "description": "Windows-down anthems for long drives.",
+      "external_urls": {
+        "spotify": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+      },
+      "href": "https://api.spotify.com/v1/playlists/37i9dQZF1DXcBWIGoYBM5M",
+      "id": "37i9dQZF1DXcBWIGoYBM5M",
+      "images": [
+        {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b273playlist-cover",
+          "width": 640
+        },
+        {
+          "height": 300,
+          "url": "https://i.scdn.co/image/ab67616d00001e02playlist-cover",
+          "width": 300
+        }
+      ],
+      "name": "Road Trip",
+      "owner": {
+        "display_name": "Ada Listener",
+        "external_urls": {
+          "spotify": "https://open.spotify.com/user/ada_listener"
+        },
+        "href": "https://api.spotify.com/v1/users/ada_listener",
+        "id": "ada_listener",
+        "type": "user",
+        "uri": "spotify:user:ada_listener"
+      },
+      "primary_color": null,
+      "public": true,
+      "snapshot_id": "snapshot-road-trip",
+      "tracks": {
+        "href": "https://api.spotify.com/v1/playlists/37i9dQZF1DXcBWIGoYBM5M/tracks",
+        "total": 42
+      },
+      "type": "playlist",
+      "uri": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"
+    },
+    {
+      "collaborative": false,
+      "description": null,
+      "external_urls": {
+        "spotify": "https://open.spotify.com/playlist/0lAuZbFkGxFk9vQ6mQxYxZ"
+      },
+      "href": "https://api.spotify.com/v1/playlists/0lAuZbFkGxFk9vQ6mQxYxZ",
+      "id": "0lAuZbFkGxFk9vQ6mQxYxZ",
+      "images": null,
+      "name": "No Owner Name Playlist",
+      "owner": {
+        "display_name": null,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/user/spotify"
+        },
+        "href": "https://api.spotify.com/v1/users/spotify",
+        "id": "spotify",
+        "type": "user",
+        "uri": "spotify:user:spotify"
+      },
+      "primary_color": null,
+      "public": false,
+      "snapshot_id": "snapshot-no-owner",
+      "tracks": {
+        "href": "https://api.spotify.com/v1/playlists/0lAuZbFkGxFk9vQ6mQxYxZ/tracks",
+        "total": 3
+      },
+      "type": "playlist",
+      "uri": "spotify:playlist:0lAuZbFkGxFk9vQ6mQxYxZ"
+    },
+    {
+      "collaborative": true,
+      "description": "",
+      "external_urls": {
+        "spotify": "https://open.spotify.com/playlist/4hH2sYq0bYp4mBv3zJk7Qp"
+      },
+      "href": "https://api.spotify.com/v1/playlists/4hH2sYq0bYp4mBv3zJk7Qp",
+      "id": "4hH2sYq0bYp4mBv3zJk7Qp",
+      "images": [],
+      "name": "Empty Art Playlist",
+      "owner": {
+        "display_name": "Grace DJ",
+        "external_urls": {
+          "spotify": "https://open.spotify.com/user/grace_dj"
+        },
+        "href": "https://api.spotify.com/v1/users/grace_dj",
+        "id": "grace_dj",
+        "type": "user",
+        "uri": "spotify:user:grace_dj"
+      },
+      "primary_color": null,
+      "public": true,
+      "snapshot_id": "snapshot-empty-art",
+      "tracks": {
+        "href": "https://api.spotify.com/v1/playlists/4hH2sYq0bYp4mBv3zJk7Qp/tracks",
+        "total": 0
+      },
+      "type": "playlist",
+      "uri": "spotify:playlist:4hH2sYq0bYp4mBv3zJk7Qp"
+    }
+  ],
+  "limit": 20,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 3
+}

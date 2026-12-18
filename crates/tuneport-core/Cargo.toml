@@ -7,7 +7,9 @@ publish.workspace = true
 
 [dependencies]
 base64.workspace = true
+dirs.workspace = true
 getrandom.workspace = true
+httpdate.workspace = true
 open.workspace = true
 regex = "1"
 reqwest.workspace = true
@@ -15,7 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-util", "net", "time"] }
+tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
 tracing.workspace = true
 url.workspace = true
 

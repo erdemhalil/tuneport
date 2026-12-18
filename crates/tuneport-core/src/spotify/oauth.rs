@@ -63,6 +63,21 @@ impl fmt::Debug for TokenExchangeParams<'_> {
     }
 }
 
+/// Parameters for refreshing an access token with a stored refresh token.
+pub struct RefreshTokenParams<'a> {
+    pub client_id: &'a str,
+    pub refresh_token: &'a str,
+}
+
+impl fmt::Debug for RefreshTokenParams<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RefreshTokenParams")
+            .field("client_id", &self.client_id)
+            .field("refresh_token_len", &self.refresh_token.len())
+            .finish()
+    }
+}
+
 /// Token payload parsed from a successful token-endpoint response.
 #[derive(Deserialize)]
 pub struct TokenResponse {
@@ -164,6 +179,98 @@ pub async fn exchange_authorization_code(
         http_status: status.as_u16(),
         token,
     })
+}
+
+/// Refreshes an access token with `grant_type=refresh_token` using PKCE-style
+/// public-client parameters (no client secret, no Basic auth).
+pub async fn refresh_access_token(
+    http: &Client,
+    token_endpoint: &str,
+    params: &RefreshTokenParams<'_>,
+) -> Result<TokenResponse> {
+    tracing::debug!(
+        endpoint = token_endpoint,
+        "sending refresh_token grant request"
+    );
+    let form = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", params.refresh_token),
+        ("client_id", params.client_id),
+    ];
+
+    let response = http
+        .post(token_endpoint)
+        .form(&form)
+        .send()
+        .await
+        .map_err(|source| Error::Http {
+            endpoint: token_endpoint.to_owned(),
+            source,
+        })?;
+
+    let status = response.status();
+    let body = response.bytes().await.map_err(|source| Error::Http {
+        endpoint: token_endpoint.to_owned(),
+        source,
+    })?;
+
+    if !status.is_success() {
+        let oauth_error = parse_oauth_error_code(&body);
+        tracing::debug!(
+            endpoint = token_endpoint,
+            status = status.as_u16(),
+            oauth_error = oauth_error.as_deref(),
+            "refresh token endpoint rejected request"
+        );
+        return Err(Error::RefreshFailed {
+            endpoint: token_endpoint.to_owned(),
+            status: status.as_u16(),
+            oauth_error,
+        });
+    }
+
+    let token: TokenResponse =
+        serde_json::from_slice(&body).map_err(|source| Error::TokenDecode {
+            endpoint: token_endpoint.to_owned(),
+            source,
+        })?;
+
+    tracing::debug!(
+        endpoint = token_endpoint,
+        status = status.as_u16(),
+        expires_in = token.expires_in,
+        access_token_len = token.access_token.len(),
+        refresh_token_present = token.refresh_token.is_some(),
+        "refresh token grant succeeded"
+    );
+
+    Ok(token)
+}
+
+fn parse_oauth_error_code(body: &[u8]) -> Option<String> {
+    #[derive(Deserialize)]
+    struct OAuthErrorBody {
+        error: Option<String>,
+    }
+
+    // Only surface known OAuth error codes; never echo arbitrary server text.
+    const KNOWN_OAUTH_ERROR_CODES: &[&str] = &[
+        "invalid_request",
+        "invalid_client",
+        "invalid_grant",
+        "unauthorized_client",
+        "unsupported_grant_type",
+        "invalid_scope",
+        "invalid_token",
+        "access_denied",
+        "server_error",
+        "temporarily_unavailable",
+    ];
+
+    let parsed: OAuthErrorBody = serde_json::from_slice(body).ok()?;
+    parsed
+        .error
+        .filter(|code| KNOWN_OAUTH_ERROR_CODES.contains(&code.as_str()))
 }
 
 #[cfg(test)]
@@ -423,5 +530,206 @@ mod tests {
             other => panic!("unexpected error: {other:?}"),
         }
         assert!(recorded.lock().unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn refresh_posts_exact_form_without_client_secret_or_basic_auth() {
+        const TOKEN_JSON: &str = r#"{
+            "access_token": "refreshed-access-token",
+            "token_type": "Bearer",
+            "expires_in": 3600,
+            "refresh_token": "rotated-refresh-token",
+            "scope": "user-library-read playlist-read-private user-read-email user-read-private"
+        }"#;
+        let server = crate::spotify::test_support::TestServer::start(vec![
+            crate::spotify::test_support::ScriptedResponse::json(200, TOKEN_JSON),
+        ])
+        .await;
+        let http = Client::new();
+        let params = RefreshTokenParams {
+            client_id: "client-123",
+            refresh_token: "old-refresh-secret",
+        };
+
+        let token = refresh_access_token(&http, &server.url("/token"), &params)
+            .await
+            .unwrap();
+
+        assert_eq!(token.access_token, "refreshed-access-token");
+        assert_eq!(token.token_type, "Bearer");
+        assert_eq!(token.expires_in, 3600);
+        assert_eq!(
+            token.refresh_token.as_deref(),
+            Some("rotated-refresh-token")
+        );
+        assert_eq!(
+            token.scope.as_deref(),
+            Some("user-library-read playlist-read-private user-read-email user-read-private")
+        );
+
+        let debug = format!("{token:?}");
+        assert!(!debug.contains("refreshed-access-token"));
+        assert!(!debug.contains("rotated-refresh-token"));
+        assert!(!debug.contains("old-refresh-secret"));
+        let params_debug = format!("{params:?}");
+        assert!(!params_debug.contains("old-refresh-secret"));
+        assert!(params_debug.contains("refresh_token_len"));
+
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1);
+        let recorded = &requests[0];
+        assert_eq!(recorded.method, "POST");
+        assert_eq!(recorded.path, "/token");
+        assert!(recorded.authorization.is_none());
+        assert!(
+            recorded
+                .content_type
+                .as_deref()
+                .unwrap_or_default()
+                .starts_with("application/x-www-form-urlencoded")
+        );
+        let fields: Vec<(String, String)> = url::form_urlencoded::parse(recorded.body.as_bytes())
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        assert_eq!(
+            fields,
+            vec![
+                ("grant_type".into(), "refresh_token".into()),
+                ("refresh_token".into(), "old-refresh-secret".into()),
+                ("client_id".into(), "client-123".into()),
+            ]
+        );
+        assert!(!fields.iter().any(|(key, _)| key == "client_secret"));
+        assert!(!recorded.body.contains("client_secret"));
+    }
+
+    #[tokio::test]
+    async fn refresh_surfaces_contextual_error_without_leaking_response_body() {
+        let server = crate::spotify::test_support::TestServer::start(vec![
+            crate::spotify::test_support::ScriptedResponse::json(
+                400,
+                r#"{"error":"invalid_grant","error_description":"Refresh token revoked","refresh_token":"body-secret-sentinel"}"#,
+            ),
+        ])
+        .await;
+        let endpoint = server.url("/token");
+        let http = Client::new();
+        let params = RefreshTokenParams {
+            client_id: "client-123",
+            refresh_token: "old-refresh-secret",
+        };
+
+        let error = refresh_access_token(&http, &endpoint, &params)
+            .await
+            .unwrap_err();
+        match &error {
+            Error::RefreshFailed {
+                endpoint: error_endpoint,
+                status,
+                oauth_error,
+            } => {
+                assert_eq!(error_endpoint, &endpoint);
+                assert_eq!(*status, 400);
+                assert_eq!(oauth_error.as_deref(), Some("invalid_grant"));
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let rendered = format!("{error} {error:?}");
+        assert!(!rendered.contains("old-refresh-secret"));
+        assert!(!rendered.contains("body-secret-sentinel"));
+        assert!(!rendered.contains("Refresh token revoked"));
+        assert!(error.to_string().contains(&endpoint));
+        assert!(error.to_string().contains("400"));
+    }
+
+    #[tokio::test]
+    async fn refresh_does_not_echo_unknown_error_codes_from_response_body() {
+        let server = crate::spotify::test_support::TestServer::start(vec![
+            crate::spotify::test_support::ScriptedResponse::json(
+                400,
+                r#"{"error":"body-secret-sentinel"}"#,
+            ),
+        ])
+        .await;
+        let endpoint = server.url("/token");
+        let http = Client::new();
+        let params = RefreshTokenParams {
+            client_id: "client-123",
+            refresh_token: "old-refresh-secret",
+        };
+
+        let error = refresh_access_token(&http, &endpoint, &params)
+            .await
+            .unwrap_err();
+        match &error {
+            Error::RefreshFailed { oauth_error, .. } => assert_eq!(*oauth_error, None),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert!(!format!("{error} {error:?}").contains("body-secret-sentinel"));
+    }
+
+    #[tokio::test]
+    async fn refresh_decode_error_has_endpoint_context() {
+        let server = crate::spotify::test_support::TestServer::start(vec![
+            crate::spotify::test_support::ScriptedResponse::json(200, "not json"),
+        ])
+        .await;
+        let endpoint = server.url("/token");
+        let http = Client::new();
+        let params = RefreshTokenParams {
+            client_id: "client-123",
+            refresh_token: "old-refresh-secret",
+        };
+
+        let error = refresh_access_token(&http, &endpoint, &params)
+            .await
+            .unwrap_err();
+        match &error {
+            Error::TokenDecode {
+                endpoint: error_endpoint,
+                ..
+            } => assert_eq!(error_endpoint, &endpoint),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert!(!format!("{error} {error:?}").contains("old-refresh-secret"));
+    }
+
+    #[tokio::test]
+    async fn refresh_network_error_has_endpoint_context() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let endpoint = format!("http://{addr}/token");
+        let http = Client::new();
+        let params = RefreshTokenParams {
+            client_id: "client-123",
+            refresh_token: "old-refresh-secret",
+        };
+
+        let error = refresh_access_token(&http, &endpoint, &params)
+            .await
+            .unwrap_err();
+        match &error {
+            Error::Http {
+                endpoint: error_endpoint,
+                ..
+            } => assert_eq!(error_endpoint, &endpoint),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert!(!format!("{error} {error:?}").contains("old-refresh-secret"));
+    }
+
+    #[test]
+    fn token_endpoint_error_display_omits_raw_body() {
+        let error = Error::TokenEndpoint {
+            endpoint: "https://accounts.example/token".into(),
+            status: 400,
+            body: r#"{"error":"invalid_grant","echo":"raw-body-secret"}"#.into(),
+        };
+        assert_eq!(
+            error.to_string(),
+            "token endpoint https://accounts.example/token returned HTTP 400"
+        );
+        assert!(!error.to_string().contains("raw-body-secret"));
     }
 }

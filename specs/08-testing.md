@@ -50,10 +50,16 @@ time.
 
 Supply chain, added by the M1 scaffold when the workspace exists:
 `cargo-deny` as a separate CI job — `check licenses advisories`, with a
-`deny.toml` whose license allowlist is MIT/Apache-2.0/ISC/BSD-3-Clause/
-Unicode-3.0 plus GPL-3.0 allowed **only** for the `yt-dlp` crate
-(charter decision 3, so an accidental GPL or incompatible dependency
-fails CI instead of slipping in). Separate job: it never slows the
+`deny.toml` whose license allowlist remains
+MIT/Apache-2.0/ISC/BSD-3-Clause/Unicode-3.0. GPL-3.0 (`GPL-3.0-only`) is
+allowed **only** for the `yt-dlp` crate and its mandatory companion
+`media-seek` (charter decision 3; `media-seek` is a direct dependency of
+`yt-dlp` 2.x from the same publisher). Two permissive transitive licenses
+are allowed crate-scoped: `CDLA-Permissive-2.0` only for
+`webpki-root-certs` and `Zlib` only for `zlib-rs` (both pulled in by
+`yt-dlp`'s required rustls/flate2 dependency tree; owner-approved
+2026-12-19). Every other license — including any other GPL crate — still
+fails CI instead of slipping in. Separate job: it never slows the
 format/clippy/test loop.
 
 ## CI

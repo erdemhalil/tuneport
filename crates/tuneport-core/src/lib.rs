@@ -11,6 +11,7 @@ mod error;
 mod filename;
 pub mod model;
 pub mod spotify;
+pub mod youtube;
 
 pub use error::{Error, Result};
 pub use filename::{build_mp3_filename, extract_featured_artists, sanitize_track_filename};

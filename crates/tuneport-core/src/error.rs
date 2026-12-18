@@ -172,6 +172,138 @@ pub enum Error {
         endpoint: String,
         retry_after_secs: Option<u64>,
     },
+
+    /// A video reference passed to `Youtube::resolve` was neither a bare
+    /// 11-character YouTube video id nor an absolute http(s) URL.
+    #[error("invalid video reference {reference:?}: {reason}")]
+    InvalidVideoRef {
+        /// The rejected reference, as supplied by the caller.
+        reference: String,
+        /// Why the reference was rejected.
+        reason: &'static str,
+    },
+
+    /// Setting up the YouTube client (auto-installing or building with the
+    /// configured binaries) failed.
+    #[error(
+        "YouTube setup failed for binaries directory {}: {}",
+        .binaries_dir.display(),
+        redact_source(source)
+    )]
+    YoutubeSetup {
+        /// The directory that should hold the `yt-dlp` and `ffmpeg` binaries.
+        binaries_dir: PathBuf,
+        /// The original error from the `yt-dlp` crate; its message is
+        /// rendered with absolute URLs redacted. Boxed to keep [`Error`] small.
+        #[source]
+        source: Box<yt_dlp::error::Error>,
+    },
+
+    /// A YouTube search through the `yt-dlp` crate failed.
+    #[error("YouTube search failed for query {query:?}: {}", redact_source(source))]
+    YoutubeSearch {
+        /// The search query that was sent.
+        query: String,
+        /// The original error from the `yt-dlp` crate; its message is
+        /// rendered with absolute URLs redacted. Boxed to keep [`Error`] small.
+        #[source]
+        source: Box<yt_dlp::error::Error>,
+    },
+
+    /// Resolving a YouTube video reference through the `yt-dlp` crate failed.
+    #[error("YouTube resolve failed for {video_ref}: {}", redact_source(source))]
+    YoutubeResolve {
+        /// The canonicalized video reference (watch URL) that was resolved.
+        video_ref: String,
+        /// The original error from the `yt-dlp` crate; its message is
+        /// rendered with absolute URLs redacted. Boxed to keep [`Error`] small.
+        #[source]
+        source: Box<yt_dlp::error::Error>,
+    },
+
+    /// Downloading a YouTube video's audio as MP3 through the `yt-dlp` crate
+    /// failed.
+    #[error(
+        "YouTube MP3 download failed for video {video_id}: {}",
+        redact_source(source)
+    )]
+    YoutubeDownload {
+        /// The video id being downloaded.
+        video_id: String,
+        /// The original error from the `yt-dlp` crate; its message is
+        /// rendered with absolute URLs redacted. Boxed to keep [`Error`] small.
+        #[source]
+        source: Box<yt_dlp::error::Error>,
+    },
+}
+
+impl Error {
+    pub(crate) fn youtube_setup(binaries_dir: PathBuf, source: yt_dlp::error::Error) -> Self {
+        Self::YoutubeSetup {
+            binaries_dir,
+            source: Box::new(source),
+        }
+    }
+
+    pub(crate) fn youtube_search(query: &str, source: yt_dlp::error::Error) -> Self {
+        Self::YoutubeSearch {
+            query: query.to_owned(),
+            source: Box::new(source),
+        }
+    }
+
+    pub(crate) fn youtube_resolve(video_ref: &str, source: yt_dlp::error::Error) -> Self {
+        Self::YoutubeResolve {
+            video_ref: video_ref.to_owned(),
+            source: Box::new(source),
+        }
+    }
+
+    pub(crate) fn youtube_download(video_id: &str, source: yt_dlp::error::Error) -> Self {
+        Self::YoutubeDownload {
+            video_id: video_id.to_owned(),
+            source: Box::new(source),
+        }
+    }
+}
+
+fn redact_source(source: &yt_dlp::error::Error) -> String {
+    redact_urls(&source.to_string())
+}
+
+/// Replaces absolute URLs in a crate error message with `[redacted-url]`.
+///
+/// Signed media URLs (and their tokens) must never end up in error strings or
+/// logs; the original error stays available through
+/// [`std::error::Error::source`].
+fn redact_urls(message: &str) -> String {
+    let mut output = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(start) = find_url_start(rest) {
+        output.push_str(&rest[..start]);
+        output.push_str("[redacted-url]");
+        let tail = &rest[start..];
+        let end = tail.find(char::is_whitespace).unwrap_or(tail.len());
+        rest = &tail[end..];
+    }
+    output.push_str(rest);
+    output
+}
+
+/// Byte offset of the earliest case-insensitive `http://` or `https://` in
+/// `message`, if any. Matching ASCII bytes keeps every returned offset on a
+/// UTF-8 character boundary.
+fn find_url_start(message: &str) -> Option<usize> {
+    const SCHEMES: [&[u8]; 2] = [b"http://", b"https://"];
+    let bytes = message.as_bytes();
+    SCHEMES
+        .iter()
+        .filter_map(|scheme| {
+            bytes
+                .windows(scheme.len())
+                .position(|window| window.eq_ignore_ascii_case(scheme))
+        })
+        .min()
 }
 
 /// Convenience result alias used throughout the core crate.
@@ -190,5 +322,91 @@ mod tests {
 
         assert_eq!(err.to_string(), "I/O error at config.toml: missing");
         assert!(std::error::Error::source(&err).is_some());
+    }
+
+    #[test]
+    fn invalid_video_ref_display_includes_reference_and_reason() {
+        let err = Error::InvalidVideoRef {
+            reference: "not a video".to_owned(),
+            reason: "expected an absolute http(s) URL or an 11-character video id",
+        };
+
+        assert_eq!(
+            err.to_string(),
+            "invalid video reference \"not a video\": expected an absolute http(s) URL or an 11-character video id"
+        );
+        assert!(std::error::Error::source(&err).is_none());
+    }
+
+    #[test]
+    fn youtube_error_display_redacts_urls_and_preserves_source() {
+        let source = yt_dlp::error::Error::VideoFetch {
+            url: "https://media.example/videoplayback?sig=topsecret".to_owned(),
+            reason: "boom".to_owned(),
+        };
+        let err = Error::youtube_download("jNQXAC9IVRw", source);
+
+        let rendered = err.to_string();
+        assert!(rendered.contains("MP3 download"));
+        assert!(rendered.contains("jNQXAC9IVRw"));
+        assert!(rendered.contains("[redacted-url]"));
+        assert!(rendered.contains("boom"));
+        assert!(!rendered.contains("topsecret"));
+        assert!(!rendered.contains("media.example"));
+
+        let source = std::error::Error::source(&err).expect("crate error must be preserved");
+        let source = source
+            .downcast_ref::<Box<yt_dlp::error::Error>>()
+            .expect("source must be the original yt-dlp error");
+        match source.as_ref() {
+            yt_dlp::error::Error::VideoFetch { url, reason } => {
+                assert_eq!(url, "https://media.example/videoplayback?sig=topsecret");
+                assert_eq!(reason, "boom");
+            }
+            other => panic!("unexpected source variant: {other}"),
+        }
+    }
+
+    #[test]
+    fn youtube_error_variants_include_operation_and_target_context() {
+        let crate_error = || yt_dlp::error::Error::VideoFetch {
+            url: "https://media.example/videoplayback?sig=topsecret".to_owned(),
+            reason: "boom".to_owned(),
+        };
+
+        let setup = Error::youtube_setup(PathBuf::from("libs"), crate_error()).to_string();
+        assert!(setup.contains("setup"));
+        assert!(setup.contains("libs"));
+        assert!(!setup.contains("topsecret"));
+
+        let search = Error::youtube_search("Me at the zoo", crate_error()).to_string();
+        assert!(search.contains("search"));
+        assert!(search.contains("Me at the zoo"));
+        assert!(!search.contains("topsecret"));
+
+        let resolve =
+            Error::youtube_resolve("https://www.youtube.com/watch?v=jNQXAC9IVRw", crate_error())
+                .to_string();
+        assert!(resolve.contains("resolve"));
+        assert!(resolve.contains("jNQXAC9IVRw"));
+        assert!(!resolve.contains("topsecret"));
+    }
+
+    #[test]
+    fn redact_urls_replaces_http_and_https_urls() {
+        assert_eq!(
+            redact_urls("a https://one.test/x?token=1 b http://two.test/y c"),
+            "a [redacted-url] b [redacted-url] c"
+        );
+        assert_eq!(redact_urls("no urls here"), "no urls here");
+    }
+
+    #[test]
+    fn redact_urls_handles_uppercase_schemes_and_newlines() {
+        let message = "first HTTPS://one.test/x?token=1\nsecond http://two.test/y";
+        assert_eq!(
+            redact_urls(message),
+            "first [redacted-url]\nsecond [redacted-url]"
+        );
     }
 }

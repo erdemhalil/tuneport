@@ -47,3 +47,11 @@ yarn-error.log*
 
 # desloppify
 .desloppify/
+
+# rust
+/target/
+Cargo.lock.bak
+
+# tuneport example/integration-test artifacts (binaries + downloads)
+/libs/
+/downloads/

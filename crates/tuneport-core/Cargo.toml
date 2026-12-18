@@ -6,11 +6,19 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
+getrandom.workspace = true
+open.workspace = true
 regex = "1"
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "time"] }
 tracing.workspace = true
+url.workspace = true
 
-[lints.cargo]
-# `tracing` is pre-wired per 01-architecture.md's logging rule; domain
-# modules start using it in M1b.
-unused_dependencies = "allow"
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }

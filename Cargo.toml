@@ -17,7 +17,16 @@ tuneport-core = { path = "crates/tuneport-core" }
 tuneport-mcp = { path = "crates/tuneport-mcp" }
 
 anyhow = "1.0"
+axum = "0.8"
+base64 = "0.22"
+getrandom = "0.3"
+open = "5"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
 thiserror = "2.0"
 tokio = { version = "1.0", default-features = false }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2.0"

@@ -78,17 +78,67 @@ raw-args passthrough) — do not pick one silently.
 
 Record each result in the M1 PR (this is the milestone's purpose):
 
-- [ ] Binary auto-install works on Windows (downloads yt-dlp.exe + ffmpeg
+- [x] Binary auto-install works on Windows (downloads yt-dlp.exe + ffmpeg
       from GitHub release assets into the configured dir).
-- [ ] A second run reuses existing binaries without network access.
-- [ ] An absolute `dest` path is honored directly (not joined under the
+- [x] A second run reuses existing binaries without network access.
+- [x] An absolute `dest` path is honored directly (not joined under the
       output dir).
-- [ ] Search entries include durations on flat results.
-- [ ] The progress callback fires during downloads.
-- [ ] Search works without cookies for public music content.
+- [x] Search entries include durations on flat results.
+- [x] The progress callback fires during downloads.
+- [x] Search works without cookies for public music content.
 
 If any assumption fails, stop and write the finding in the PR with a
 proposed fallback; the subprocess fallback (below) needs owner approval.
+
+## Validation record (2026-12-19)
+
+Validated on Windows in worktree `tuneport-m1d` with `./libs` and
+`./downloads` absent before the first run. No wrapper or test changes were
+needed.
+
+- **Network tests:** `cargo test -p tuneport-core --test youtube_network
+  -- --ignored --nocapture --test-threads=1` → 4 passed, 0 failed (30.51s,
+  2026-12-19). First run auto-installed the binaries into `./libs`.
+- **Binary auto-install:** `./libs/yt-dlp.exe` — 23,676,803 bytes, mtime
+  `2026-12-18T22:26:43Z`, version 2026.12.12 (`yt-dlp/yt-dlp` GitHub
+  release asset); `./libs/ffmpeg.exe` — 59,771,904 bytes, mtime
+  `2026-12-18T22:26:59Z`, version 9.0.2 (crate's `boul2gom/ffmpeg-builds`
+  GitHub release asset). Both appeared during the first test run.
+- **Binary reuse:** test `second_client_construction_reuses_binaries_without_downloading`
+  passed; sizes and mtimes of both binaries were unchanged after the test's
+  second `Youtube::with_auto_binaries` and after the example search and
+  download runs (`--out ./downloads` and `--out <absolute temp dir>`). Crate
+  code path (v2.11.1): `Downloader::with_new_binaries` checks
+  `yt-dlp.exe`/`ffmpeg.exe` existence and skips the installer when present.
+- **Absolute `dest`:** network test passed with `dest` in a temp directory
+  while the client's `output_dir` was `./downloads` (`path == dest`; file
+  read back from `dest`). Example `download jNQXAC9IVRw --out <abs temp>`
+  saved directly to that absolute path; `--out ./downloads` saved under the
+  worktree at `./downloads/jNQXAC9IVRw.mp3`.
+- **Search durations:** "Me at the zoo" searches returned 5 results, all
+  with durations — example 19, 32, 45, 16, 240 s; test run 19, 32, 45, 16,
+  213 s. Music query "Never Gonna Give You Up Rick Astley" returned 3
+  results, all with durations (214 s).
+- **Progress callback:** network test observed 4 callbacks, all within
+  `0.0..=1.0`; example printed 3%, 100%, 100%, 100% (4 callbacks). Coarse
+  granularity, reported not fabricated (behavior rule 4).
+- **Search without cookies:** wrapper sets no cookies/netrc/browser-cookie
+  options; public searches ("Me at the zoo", "Never Gonna Give You Up Rick
+  Astley"), resolve, and download all succeeded. No YouTube Data API usage
+  or `YOUTUBE_API_KEY` anywhere in `crates/`.
+- **MP3 bitrate / cover art (Quality decision):** downloaded
+  `jNQXAC9IVRw.mp3` is 480,182 bytes. `./libs/ffmpeg.exe -hide_banner -i`
+  reports audio stream `mp3 ... 44100 Hz, stereo, fltp, 192 kb/s` (container
+  201 kb/s), duration `00:00:19.06`. Header starts `49 44 33 04` (ID3v2.4);
+  APIC frame present at offset 271 (`image/jpeg`, attached pic 480x360
+  "Cover (front)"; test printed `cover_art_apic=true`). The crate's MP3
+  transcode hardcodes ffmpeg args `-vn -c:a libmp3lame -b:a 192k`, so output
+  is 192 kbps, not below 192 kbps — the Quality decision's owner-report
+  trigger does not fire. This matches the crate default rather than the old
+  app's 320K; no bitrate change made.
+- **Other observation:** flat search results reported `thumbnail: None`
+  (field is optional in `SearchResult`; no acceptance criterion depends on
+  it).
 
 ## Acceptance (reviewer checklist)
 

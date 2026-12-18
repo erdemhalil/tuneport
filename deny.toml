@@ -1,0 +1,22 @@
+# cargo-deny configuration: licenses + advisories checks.
+# Run locally with: cargo deny --workspace check licenses advisories
+# CI runs the same command in its own job (see .github/workflows/rust.yml).
+
+[advisories]
+version = 2
+
+[licenses]
+version = 2
+# Everything not explicitly allowed here is denied by default.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "ISC",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+]
+# Charter decision 3: GPL-3.0 is allowed ONLY for the yt-dlp crate.
+# crates.io declares yt-dlp's license as SPDX `GPL-3.0-only`.
+exceptions = [
+    { crate = "yt-dlp", allow = ["GPL-3.0-only"] },
+]

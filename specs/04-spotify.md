@@ -19,8 +19,10 @@ Nothing else. No write scopes ever.
 
 Authorization Code with PKCE, loopback redirect:
 
-1. App starts a one-shot listener on `http://127.0.0.1:{port}/callback`
-   (ephemeral port; the port is embedded in the redirect URI).
+1. App starts a one-shot listener bound to the configured loopback
+   redirect URI, default `http://127.0.0.1:8765/callback` (fixed port,
+   configurable via `spotify_redirect_uri`; the exact URI must be
+   registered in the Spotify dashboard).
 2. Open the system browser at
    `https://accounts.spotify.com/authorize?...&code_challenge_method=S256`,
    with `state` validated on return.
@@ -32,15 +34,17 @@ Authorization Code with PKCE, loopback redirect:
    validity remains, and reactively on a 401 (single retry, then surface
    "re-connect Spotify" to the UI).
 
-Client id comes from config (`spotify_client_id`). No client secret in
-the PKCE flow.
+Client id comes from config (`spotify_client_id`); the redirect URI comes
+from config (`spotify_redirect_uri`, default
+`http://127.0.0.1:8765/callback`). No client secret in the PKCE flow.
 
-**Validate-first (the M2 gate):** confirm empirically that Spotify's
-token endpoint accepts PKCE (`grant_type=authorization_code` with
-`code_verifier`, no `client_secret`) for a dashboard-registered app. If
-Spotify rejects PKCE, fall back to the confidential flow and store the
-client secret in config; report which path was taken in the M2 PR. The
-fallback is pre-approved by the owner, the choice must just be documented.
+**Validate-first (the M2 gate):** resolved — Spotify's token endpoint
+accepted PKCE (`grant_type=authorization_code` with `code_verifier`, no
+`client_secret`) with HTTP 200 for a dashboard-registered app. The
+confidential-flow fallback is not needed (pre-approved but not taken).
+Spotify's dashboard requires an exact registered redirect URI; an
+ephemeral loopback port is not viable, so the flow uses the fixed
+configured URI above.
 
 ## Library API (parity P7)
 

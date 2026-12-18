@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
+use thiserror::Error;
+
 /// Errors produced by core domain operations.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum Error {
     /// A filesystem operation failed.
     #[error("I/O error at {path}: {source}")]
@@ -12,6 +14,67 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+
+    #[error("failed to obtain secure randomness: {0}")]
+    Random(String),
+
+    #[error("invalid loopback redirect URI `{uri}`: {reason}")]
+    InvalidRedirectUri { uri: String, reason: String },
+
+    #[error("failed to bind loopback callback listener on 127.0.0.1:{port}: {source}")]
+    Bind {
+        port: u16,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("loopback callback listener I/O failed: {0}")]
+    CallbackIo(#[from] std::io::Error),
+
+    #[error("malformed callback request: {0}")]
+    MalformedCallback(String),
+
+    #[error("OAuth state mismatch on callback")]
+    StateMismatch,
+
+    #[error(
+        "Spotify authorization failed: {error}{}",
+        .description
+            .as_deref()
+            .map(|description| format!(" ({description})"))
+            .unwrap_or_default()
+    )]
+    AuthorizationFailed {
+        error: String,
+        description: Option<String>,
+    },
+
+    #[error("callback is missing the authorization code")]
+    MissingCode,
+
+    #[error("HTTP request to {endpoint} failed: {source}")]
+    Http {
+        endpoint: String,
+        #[source]
+        source: reqwest::Error,
+    },
+
+    #[error("token endpoint {endpoint} returned HTTP {status}: {body}")]
+    TokenEndpoint {
+        endpoint: String,
+        status: u16,
+        body: String,
+    },
+
+    #[error("failed to decode token response from {endpoint}: {source}")]
+    TokenDecode {
+        endpoint: String,
+        #[source]
+        source: serde_json::Error,
+    },
+
+    #[error("failed to open the system browser: {0}")]
+    BrowserOpen(#[source] std::io::Error),
 }
 
 /// Convenience result alias used throughout the core crate.

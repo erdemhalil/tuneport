@@ -267,7 +267,7 @@ impl Error {
     }
 }
 
-fn redact_source(source: &yt_dlp::error::Error) -> String {
+pub(crate) fn redact_source(source: &yt_dlp::error::Error) -> String {
     redact_urls(&source.to_string())
 }
 

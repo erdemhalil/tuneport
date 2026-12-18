@@ -33,9 +33,10 @@ impl Youtube {
     /// metadata. Anything else is an InvalidVideoRef error.
     pub async fn resolve(&self, id_or_url: &str) -> Result<Video>;
 
-    /// Download the audio stream as MP3 at `dest` (a full path),
-    /// embedding the video thumbnail as cover art, reporting progress as
-    /// a 0.0..=1.0 fraction. Returns the actual file path.
+    /// Download the best source audio and encode it as a 320 kbps MP3 at
+    /// `dest` (a full path), embedding the video thumbnail as cover art,
+    /// reporting progress as a 0.0..=1.0 fraction. Returns the actual file
+    /// path.
     pub async fn download_mp3(&self, video: &Video, dest, progress: F)
         -> Result<PathBuf>;
 }
@@ -59,20 +60,54 @@ pub struct SearchResult {
    that (the old app's host-allowlist is unnecessary — we resolve, then
    download by video id).
 3. `download_mp3` is audio-only (`.mp3` destination implies it in the
-   crate; set the mode explicitly anyway) with `AudioQuality::Best`.
-4. Progress fractions are reported but never fabricated: if the callback
-   never fires, progress stays 0.
+   crate; set the mode explicitly anyway) with `AudioQuality::Best` source
+   selection, and produces a 320 kbps (LAME max) MP3 through the crate's
+   FFmpeg post-processing API (see Quality decision). Metadata is applied
+   and the thumbnail is embedded as cover art on a best-effort basis.
+4. Progress fractions are reported from the crate's download step but never
+   fabricated: if the callback never fires, progress stays 0. The transcode
+   and thumbnail-embedding steps emit no fabricated progress.
 5. Errors from the crate are wrapped in the core error enum with the video
    id and operation in context; the original error is the `source`.
 
 ## Quality decision
 
-The crate's fluent builder does not expose an MP3 bitrate; the old app
-used `--audio-quality 320K`. Accept the crate default for now.
-**Validate-first:** inspect a downloaded file's actual bitrate during M1
-acceptance. If it is consistently below 192 kbps on best-audio sources,
-report to the owner with options (crate `PostProcessConfig` bitrate vs.
-raw-args passthrough) — do not pick one silently.
+**Owner decision (2026-12-19):** MP3 downloads must be **320 kbps (or the
+max)**. This supersedes the M1d baseline that accepted the crate default
+(192 kbps): the crate's fluent `.mp3` path hardcodes
+`-vn -c:a libmp3lame -b:a 192k`, which is below the owner's required
+bitrate.
+
+**Chosen approach (no raw args / no PATH shelling):** the wrapper stays on
+the public `yt-dlp` crate APIs and encodes once from the best source:
+
+1. Select the same best source audio format the crate would choose
+   (`VideoSelection::select_audio_format(AudioQuality::Best,
+   AudioCodecPreference::Any)`), and create a unique RAII temp path with
+   that source extension (`yt_dlp::utils::fs::create_temp_file`).
+2. Download via the fluent builder to that temp path
+   (`.download(video, temp).audio_only().audio_quality(AudioQuality::Best)
+   .embed_thumbnail(false).with_progress(progress).execute()`). Because the
+   target extension equals the source extension, the crate renames/stream-
+   copies the downloaded source without an intermediate lossy MP3 pass.
+3. Transcode once to the exact requested `dest` with
+   `Downloader::postprocess_audio_to_path(&temp, &dest,
+   PostProcessConfig::new().with_audio_codec(AudioCodec::MP3)
+   .with_audio_bitrate("320k"))`, which uses the crate's managed `ffmpeg`
+   binary (`libmp3lame`). The pre-existing destination is removed first
+   because this crate post-processing command does not pass `-y` (the old
+   fluent MP3 path did).
+4. Apply metadata with the crate's `MetadataManager::with_ffmpeg_path`
+   (`add_metadata`) and embed the best thumbnail with the crate's
+   `download_thumbnail` + `embed_thumbnail_file`, both best-effort warnings
+   like the crate's own flow. Temp raw/thumb files are RAII-cleaned on
+   success and failure.
+
+Rationale: the crate exposes `PostProcessConfig.audio_bitrate` publicly, so
+the forced 192 kbps default is replaceable without shelling out to a PATH
+`yt-dlp`/`ffmpeg` or passing raw extractor args; downloading the source
+directly avoids a fake 192k→320k re-encode, and error wrapping/progress
+semantics stay unchanged.
 
 ## Validate-first assumptions
 
@@ -90,11 +125,47 @@ Record each result in the M1 PR (this is the milestone's purpose):
 If any assumption fails, stop and write the finding in the PR with a
 proposed fallback; the subprocess fallback (below) needs owner approval.
 
-## Validation record (2026-12-19)
+## Validation record — M1e 320 kbps MP3 (2026-12-19)
+
+Validated on Windows in worktree `tuneport-m1e` on branch `m1-bitrate`.
+
+- **Network tests:** `cargo test -p tuneport-core --test youtube_network --
+  --ignored --nocapture --test-threads=1` → 4 passed, 0 failed (17.89s,
+  2026-12-19). The download test printed: `downloaded
+  C:\Users\erdem\AppData\Local\Temp\.tmp86JE9U\me-at-the-zoo.mp3: 786149
+  bytes, id3=true, mpeg_sync=false, bitrate_kbps=320, mpeg1_layer3=true,
+  sample_rate_hz=44100, cover_art_apic=true, title_frame=true,
+  artist_frame=true, progress_callbacks=4`. The test now asserts MPEG-1
+  Layer III 320 kbps from frame headers, ID3 APIC cover art, TIT2/TPE1
+  metadata frames, exact destination path, size, and ≥1 in-range progress
+  callback. Two pure parser tests (`mp3_frame_parser_...`,
+  `id3_parser_...`) also pass under normal `cargo test` (2 passed; 4
+  network tests ignored).
+- **Example driver:** `cargo run -p tuneport-core --example download --
+  download jNQXAC9IVRw --out ./downloads` saved
+  `./downloads/jNQXAC9IVRw.mp3` (786,149 bytes) with progress callbacks
+  3%, 100%, 100%, 100%. A second run over the existing destination also
+  succeeded and left the same 786,149-byte file (destination overwrite
+  path).
+- **FFmpeg inspection:** `./libs/ffmpeg.exe -hide_banner -nostats -i
+  .\downloads\jNQXAC9IVRw.mp3 -f null -` reports audio stream `mp3 ...
+  44100 Hz, stereo, fltp, 320 kb/s` (container 329 kb/s, duration
+  `00:00:19.06`), and stream #0:1 `Video: mjpeg ... 480x360 ... (attached
+  pic)` with `comment : Cover (front)`. Global tags include `title : Me at
+  the zoo`, `artist : jawed`, `album_artist : jawed`, `album : jawed`,
+  `genre : me at the zoo, jawed karim, first youtube video`, `date : 2005`.
+  Temp files `tuneport_source_*`/`tuneport_thumb_*` were absent from
+  `%TEMP%` after the runs.
+- **Non-network checks:** `cargo fmt --all -- --check`, `cargo clippy
+  --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and
+  `cargo deny --workspace check licenses advisories` all green (see PR).
+
+## Validation record — M1d baseline (2026-12-19; MP3 bitrate superseded)
 
 Validated on Windows in worktree `tuneport-m1d` with `./libs` and
 `./downloads` absent before the first run. No wrapper or test changes were
-needed.
+needed. The 192 kbps MP3 observation below is historical: the owner decision
+above (M1e) now requires 320 kbps (or max).
 
 - **Network tests:** `cargo test -p tuneport-core --test youtube_network
   -- --ignored --nocapture --test-threads=1` → 4 passed, 0 failed (30.51s,
@@ -126,16 +197,16 @@ needed.
   options; public searches ("Me at the zoo", "Never Gonna Give You Up Rick
   Astley"), resolve, and download all succeeded. No YouTube Data API usage
   or `YOUTUBE_API_KEY` anywhere in `crates/`.
-- **MP3 bitrate / cover art (Quality decision):** downloaded
-  `jNQXAC9IVRw.mp3` is 480,182 bytes. `./libs/ffmpeg.exe -hide_banner -i`
-  reports audio stream `mp3 ... 44100 Hz, stereo, fltp, 192 kb/s` (container
-  201 kb/s), duration `00:00:19.06`. Header starts `49 44 33 04` (ID3v2.4);
-  APIC frame present at offset 271 (`image/jpeg`, attached pic 480x360
-  "Cover (front)"; test printed `cover_art_apic=true`). The crate's MP3
-  transcode hardcodes ffmpeg args `-vn -c:a libmp3lame -b:a 192k`, so output
-  is 192 kbps, not below 192 kbps — the Quality decision's owner-report
-  trigger does not fire. This matches the crate default rather than the old
-  app's 320K; no bitrate change made.
+- **MP3 bitrate / cover art (historical, superseded by M1e 320 kbps
+  record above):** downloaded `jNQXAC9IVRw.mp3` is 480,182 bytes.
+  `./libs/ffmpeg.exe -hide_banner -i` reports audio stream `mp3 ... 44100
+  Hz, stereo, fltp, 192 kb/s` (container 201 kb/s), duration `00:00:19.06`.
+  Header starts `49 44 33 04` (ID3v2.4); APIC frame present at offset 271
+  (`image/jpeg`, attached pic 480x360 "Cover (front)"; test printed
+  `cover_art_apic=true`). The crate's MP3 transcode hardcodes ffmpeg args
+  `-vn -c:a libmp3lame -b:a 192k`, so output was 192 kbps (the crate
+  default, not the old app's 320K). Owner decision 2026-12-19 now requires
+  320 kbps (or max); M1e implements and validates that above.
 - **Other observation:** flat search results reported `thumbnail: None`
   (field is optional in `SearchResult`; no acceptance criterion depends on
   it).
@@ -150,7 +221,8 @@ needed.
       - [ ] resolve `jNQXAC9IVRw` by bare id; `video.id == "jNQXAC9IVRw"`.
       - [ ] download of it produces a file > 10 KB starting with an ID3
             tag or MPEG frame sync (`FF Ex`), with ≥1 progress callback,
-            at the requested path.
+            at the requested path, at 320 kbps MP3 (or max), with embedded
+            cover art (APIC) and title/artist metadata.
       - [ ] a second client construction in the same binaries dir makes no
             network download of binaries (compare binary mtimes).
 - [ ] A runnable example `cargo run -p tuneport-core --example download`

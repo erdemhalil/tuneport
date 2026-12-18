@@ -23,10 +23,10 @@ bar). Read `00-charter.md` first.
 
 ## Parity enforcement
 
-Every row of the charter's parity table (P1–P8) is covered by named Rust
-tests, and `03-matching.md` requires a naming convention tying each
-ported test to its TS source test. When a reviewer sees a parity behavior
-without a corresponding test, the PR does not merge.
+Parity rows (charter P1–P8) are defaults, enforced like this: a kept
+behavior ships a named Rust test citing its TS source test; a replaced
+behavior cites its rationale in the PR and ships its own tests. A kept
+parity behavior without a corresponding test does not merge.
 
 Known, documented parity losses (allowed): the `madeForKids` clean/
 explicit signal and search view counts (charter: dropped), the Redis
@@ -55,10 +55,12 @@ merge.
 
 ## The review bar (applies to every PR)
 
-1. **Scope**: the diff matches one spec's Acceptance section; anything
-   outside it is a spec change and needs the owner first.
-2. **Spec truth**: reviewer reads the owning spec doc before the diff.
-   The doc is the contract; taste is not an argument.
+1. **Scope**: the diff serves the owning spec's intent. Shape, API, and
+   crate choices belong to the implementer; guardrail or
+   charter-decision changes need the owner first.
+2. **Spec truth**: reviewer reads the owning spec doc before the diff —
+   it defines the intent and the acceptance bar. For the UI spec, the
+   taste bar in `07-ui.md` *is* part of the doc.
 3. **Charter invariants**, each verifiable by reading code or tests:
    - downloads only through `Queue::propose`, only into `music_dir`
    - approvals reachable only from the UI

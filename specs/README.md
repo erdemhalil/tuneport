@@ -7,7 +7,7 @@ rest only when your work touches it.
 | Read | When |
 |------|------|
 | `00-charter.md` | always — product, preserve/drop/add, locked decisions, milestones |
-| `01-architecture.md` | always — workspace, frozen type contract, cross-cutting rules |
+| `01-architecture.md` | always — workspace, shared starting-point types, cross-cutting rules |
 | `02-youtube.md` | you own M1 or touch the YouTube client |
 | `03-matching.md` | you own M1's filename port or M4's matching/auto-match |
 | `04-spotify.md` | you own M2 or touch the Spotify client |
@@ -19,9 +19,10 @@ rest only when your work touches it.
 
 Vocabulary used across the docs:
 
-- **parity** — behavior preserved from the TS app; each parity claim
-  needs a test citing its TS source.
-- **Contract** — the frozen type section in `01-architecture.md`.
+- **parity** — the TS app's behavior as the default: kept behaviors
+  cite their TS source test, replaced ones carry rationale in the PR.
+- **shared shapes** — the starting-point types in `01-architecture.md`;
+  reshape freely, keep core/MCP/UI/schema consistent.
 - **guardrail** — a safety rule in `05-queue.md` that reviewers verify
   in code and tests.
 - **validate-first** — an assumption to resolve empirically before

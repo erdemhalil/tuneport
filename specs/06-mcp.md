@@ -21,7 +21,8 @@ choose, implement, and document which path shipped in the M5 PR.
 Discovery: the app writes a ready-to-paste client config (endpoint URL)
 into Settings and the README at cutover.
 
-## Tools (the complete set — no additions without a spec change)
+## Tools (starting set — evolve freely with PR rationale; the
+guardrail notes below are the fixed part)
 
 | Tool | Input | Output | Writes? |
 |------|-------|--------|---------|

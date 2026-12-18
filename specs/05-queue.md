@@ -42,7 +42,9 @@ impl Queue {
 }
 ```
 
-The executor consumes `Queued` jobs FIFO with `concurrent_downloads`
+The method signatures are illustrative — reshape freely, keep the gate
+semantics. The executor consumes `Queued` jobs FIFO with
+`concurrent_downloads`
 (default 2) parallel downloads. There is no other executor path; anything
 that downloads bypassing `propose` is a spec violation.
 

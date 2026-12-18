@@ -1,9 +1,12 @@
-# Architecture and Type Contract
+# Architecture and Shared Types
 
 Audience: every agent reads this in full together with `00-charter.md`.
-The **Contract** section is frozen: fields may be added, but renames or
-removals require a spec change approved by the owner (see
-`09-coordination.md`).
+The **Shared types** section is a starting point, not a freeze — the
+owner explicitly does not care whether today's interface shapes survive.
+The hard rules are **cross-crate consistency** (core, MCP, UI, and DB
+schema agree on whatever shapes exist) and the cross-cutting rules
+below. Reviewers check those; they do not check conformance to the
+suggested shapes.
 
 ## Workspace
 
@@ -23,11 +26,12 @@ The old Next.js app at the repo root stays as-is until the M7 cutover; the
 Rust workspace grows alongside it. Do not modify TS sources except to
 delete them at M7.
 
-## Contract (frozen domain types)
+## Shared types (starting point)
 
-These live in `tuneport-core` (suggested: `crates/tuneport-core/src/model.rs`)
-and are the shared vocabulary of every crate, the DB schema, the MCP tool
-schemas, and the UI.
+Suggested shapes for the shared vocabulary of every crate, the DB schema,
+the MCP tool schemas, and the UI. Rename, add, or drop freely when a
+better design shows up; keep the three crates consistent with whatever
+you choose (suggested home: `crates/tuneport-core/src/model.rs`).
 
 ```rust
 /// A Spotify track, normalized across liked songs and playlists.

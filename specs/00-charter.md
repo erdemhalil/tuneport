@@ -1,7 +1,10 @@
 # Tuneport Charter
 
-Status: agreed with the product owner (2026-12-18). Changes to any decision
-marked **spec-locked** require the owner's approval in a PR before
+Status: agreed with the product owner (2026-12-18), revised the same day:
+specs carry intent, guardrails, and acceptance criteria — interface
+shapes are starting points the owning agent is free to reshape, and the
+UI has an explicit taste bar. Changes to any decision marked
+**spec-locked** still require the owner's approval in a PR before
 implementation follows.
 
 Audience: every build agent and reviewer agent reads this document and
@@ -33,7 +36,11 @@ TTL and served to the browser via `/api/download/:id`. Progress is fake
 
 ## Preserve / drop / add
 
-**Parity** — behaviors the rewrite must reproduce, verified by tests:
+**Parity** — the TS app's behavior as the *default*, not a law: port it
+(the TS test files are a free test suite) unless you have a better idea,
+in which case ship the replacement with its own tests and say why in
+the PR. Only guardrails (`05-queue.md`) and locked decisions are
+owner-gated.
 
 | # | Behavior | TS source of truth |
 |---|----------|--------------------|
@@ -96,9 +103,17 @@ confidence floor and human review; MCP server for agents with guardrails
 - Rust backend, Rust frontend; no new runtime languages.
 - Real behavior over mocks: pure-logic units get unit tests; network paths
   get real integration tests (`#[ignore]`, run before milestone sign-off).
-- No speculative features. Anything not in a spec doc is out of scope;
-  spec changes need owner approval first.
+- Specs describe intent and guardrails, not final shapes. Types, module
+  boundaries, APIs, and screens may be reshaped freely by the owning
+  agent — the current app is inspiration, not law. Note deviations and
+  rationale in the PR; owner approval is needed only for charter
+  decisions, guardrail values, and the framework choice.
+- Crate choices in the specs are suggestions; if another crate makes the
+  work simpler or more robust, use it and say so in the PR.
+- No speculative features: new surface must serve a spec'd intent.
 - The old TS app is read-only reference: port behavior, not structure.
+- The UI bar is taste — clean, professional, distinctive; see
+  `07-ui.md`.
 
 ## Milestones
 
@@ -106,13 +121,10 @@ Each milestone ends on the checkable criteria in `09-coordination.md`.
 
 | # | Slice | Spec | Depends on |
 |---|-------|------|------------|
-| M1 | YouTube client + filename parity, validated end-to-end with a real download | `02-youtube.md`, `03-matching.md` (filename part) | contract freeze in `01` |
-| M2 | Spotify client (OAuth + browse), types per contract | `04-spotify.md` | M1-free; parallel with M1 |
+| M1 | YouTube client + filename parity, validated end-to-end with a real download | `02-youtube.md`, `03-matching.md` (filename part) | none — start now |
+| M2 | Spotify client (OAuth + browse) | `04-spotify.md` | none — parallel with M1 |
 | M3 | Queue + library store + guardrails + audit | `05-queue.md` | M1 |
 | M4 | Matching: auto-match over M1 search + M2 tracks | `03-matching.md` | M1, M2 |
 | M5 | MCP server | `06-mcp.md` | M3, M4 |
 | M6 | Rune UI | `07-ui.md` | M2, M3 (scaffold may start after M1) |
 | M7 | Cutover: parity review, retire TS app, README rewrite | `08-testing.md` | all |
-
-A partial M1 seed already exists in `crates/` (unreviewed, superseded by
-these specs — reuse, replace, or delete at the owning agent's discretion).

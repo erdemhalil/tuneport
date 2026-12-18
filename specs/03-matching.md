@@ -7,13 +7,13 @@ table P1–P6) and `01-architecture.md` first.
 ## Part A — Filename heuristics (parity P1–P3)
 
 Port `src/utils/filename.ts` and the filename builder from
-`src/server/workers/downloadWorker.ts` (`buildFilename`). The TS test
-files are the source of truth for behavior:
-`src/utils/filename.test.ts` — every case there must exist as a Rust test
-with the same input and expected output. Add no behavior that the TS
-tests do not pin.
+`src/server/workers/downloadWorker.ts` (`buildFilename`). Default path:
+every case in `src/utils/filename.test.ts` exists as a Rust test with the
+same input and expected output — the TS suite is free coverage. Replacing
+part of the behavior with a better idea is welcome: ship
+equivalent-or-better tests and say why in the PR.
 
-Rules and known quirks that must survive the port:
+Reference rules and quirks — keep unless deliberately replaced:
 
 1. **Feat-string order**: `[" feat.", " ft.", "(feat.", "(ft."]` — first
    marker contained in the title (case-insensitive) wins; only that
@@ -48,7 +48,8 @@ Acceptance (reviewer checklist):
 
 - [ ] Every `filename.test.ts` case exists in Rust with identical
       input/expectation (a naming convention tying each Rust test to the
-      TS test name is required, e.g. `#[test] fn ts_extracts_feat_artists_from_title`).
+      TS test name is required, e.g. `#[test] fn ts_extracts_feat_artists_from_title`),
+      or is consciously replaced with rationale in the PR body.
 - [ ] The quirks above each have at least one dedicated test.
 - [ ] `build_mp3_filename` tests cover: with-artists, without-artist
       prefix, fallback-to-single-artist, metadata-stripping through the
@@ -76,7 +77,8 @@ confidence  = 100 if max_diff == 0
            = clamp(0, 100, 100 - (diff / max_diff) * 100)
 ```
 
-Test vectors from `youtubeService.test.ts` (all must exist in Rust):
+Reference test vectors from `youtubeService.test.ts` (port all, unless
+the formula itself is deliberately changed with rationale):
 (180_000, 180)→100; (180_500, 180)→100; (180_000, 185)→ >70;
 (180_000, 1800)→0; (0, 0)→100; (0, 180)→0; (0, 10)→0; exact>close>far
 monotonicity for 200s vs 200/205/210; clamped 0..=100.

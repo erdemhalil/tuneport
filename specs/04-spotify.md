@@ -6,8 +6,8 @@ Owner: the M2 agent. Read `00-charter.md` (P7, decisions 7) and
 ## Purpose
 
 Authenticate the single user to Spotify and expose read-only library
-browsing as `Collection`/`Track` per the frozen contract. Replaces
-next-auth + `SpotifyService`.
+browsing as the shared `Collection`/`Track` types (starting point —
+reshape as useful). Replaces next-auth + `SpotifyService`.
 
 ## Scopes (read-only, parity with today)
 
@@ -67,7 +67,7 @@ app down; the UI shows a retryable state.
       payloads): initial exchange, refresh, expiry-proactive refresh,
       401-reactive refresh, `state` mismatch rejection.
 - [ ] Track/collection mapping tests: a saved JSON fixture of each
-      endpoint's response maps to the expected contract values; null
+      endpoint's response maps to the expected shared-type values; null
       tracks skipped.
 - [ ] `#[ignore]` real-auth integration test (owner runs it once per
       review cycle, agent documents expected output): list collections,

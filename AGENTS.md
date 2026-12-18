@@ -17,11 +17,14 @@ Rules:
   sources.
 - Before implementing anything, read `specs/README.md`, `specs/00-charter.md`,
   `specs/01-architecture.md`, and the spec doc that owns your milestone.
-  Anything not in a spec is out of scope; spec changes need owner
-  approval first (see `specs/09-coordination.md`).
+  Specs give intent, guardrails, and acceptance criteria — the shapes
+  (types, modules, screens, crate picks) are yours to design; note
+  deviations in the PR. Owner approval is only for charter decisions and
+  guardrails (see `specs/09-coordination.md`).
 - Every PR: run `cargo fmt --check`, `cargo clippy --workspace --all-targets
   -- -D warnings`, `cargo test --workspace`; run your milestone's
   `#[ignore]` network tests and paste results into the PR body
   (`specs/08-testing.md`).
 - Reviewers: apply the owning spec's Acceptance checklist plus the review
-  bar in `specs/08-testing.md`; cite the spec, not taste.
+  bar in `specs/08-testing.md`; cite the spec — and for the UI, the taste
+  bar in `specs/07-ui.md`.

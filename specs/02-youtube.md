@@ -11,7 +11,10 @@ operations and never touches the extractor directly: search, resolve,
 download-as-MP3. This replaces both the YouTube Data API (no API key) and
 the old `spawn("yt-dlp")` worker.
 
-## Public API (semantic contract)
+## Public API (suggested shape)
+
+Signatures may flex; the behavior rules below are what reviewers hold
+you to.
 
 ```rust
 pub struct Youtube { /* wraps yt_dlp::Downloader */ }

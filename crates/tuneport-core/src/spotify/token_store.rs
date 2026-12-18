@@ -210,8 +210,17 @@ fn windows_system_tool(name: &str) -> PathBuf {
     system_root.join("System32").join(name)
 }
 
-/// Replaces the file DACL with a single full-control ACE for the current
-/// user and removes inheritance from the parent directory.
+/// Removes inherited ACEs from the file and grants the current user full
+/// control via a protected DACL.
+///
+/// On non-elevated tokens this leaves a single explicit full-control ACE for
+/// the current user. On elevated Administrator tokens, Windows' default DACL
+/// can also leave explicit full-control ACEs for `NT AUTHORITY\\SYSTEM` and
+/// `BUILTIN\\Administrators`; `/inheritance:r` strips inherited ACEs but not
+/// those explicit entries. The expected restrictive result in both cases is a
+/// protected DACL with no inherited ACEs, full control for the current user
+/// (plus those trusted system principals when present), and no other
+/// principals.
 ///
 /// Implemented with the built-in `icacls` tool so the crate stays
 /// `#![forbid(unsafe_code)]`. The ACL is applied to the empty temporary file
@@ -270,6 +279,98 @@ fn current_user_sid() -> io::Result<String> {
         })
         .ok_or_else(|| io::Error::other("whoami returned an unexpected user SID format"))?;
     Ok(sid.to_owned())
+}
+
+/// Principals Windows' default DACL may keep alongside the current user on
+/// elevated tokens. Both must have full control if present.
+#[cfg(all(windows, test))]
+const WINDOWS_ALLOWED_EXTRA_PRINCIPALS: [&str; 2] =
+    ["NT AUTHORITY\\SYSTEM", "BUILTIN\\Administrators"];
+
+/// Validates `icacls` output for a saved token file.
+///
+/// Accepts a protected DACL (no `(I)` inherited ACEs) where every ACE is full
+/// control (`(F)`) and belongs to the current user or one of the trusted
+/// Windows system principals above. The current user must have a full-control
+/// ACE; any other principal is rejected.
+#[cfg(all(windows, test))]
+fn validate_windows_token_acl(
+    output: &str,
+    token_path: &Path,
+    current_user: &str,
+) -> std::result::Result<(), String> {
+    let path_text = token_path.to_string_lossy();
+    let mut ace_count = 0usize;
+    let mut current_user_has_full_control = false;
+
+    for line in output.lines() {
+        let trimmed = line.trim();
+        if !trimmed.contains(":(") {
+            continue;
+        }
+        ace_count += 1;
+
+        // The first ACE line starts with the file path; continuation lines
+        // start directly with the principal. Strip the path only when it is
+        // actually present as a prefix.
+        let acl_part = if !path_text.is_empty() {
+            match trimmed.get(..path_text.len()) {
+                Some(prefix) if prefix.eq_ignore_ascii_case(&path_text) => {
+                    let rest = &trimmed[path_text.len()..];
+                    if rest.chars().next().is_some_and(char::is_whitespace) {
+                        rest.trim_start()
+                    } else {
+                        trimmed
+                    }
+                }
+                _ => trimmed,
+            }
+        } else {
+            trimmed
+        };
+
+        let Some((raw_account, raw_permissions)) = acl_part.split_once(":(") else {
+            return Err(format!("could not parse ACE line: {trimmed}"));
+        };
+        let account = raw_account.trim();
+        if account.is_empty() {
+            return Err(format!("ACE line has no account: {trimmed}"));
+        }
+        let permissions = format!("({raw_permissions}");
+        if permissions.contains("(I)") {
+            return Err(format!(
+                "token file ACL contains an inherited ACE for {account}: {trimmed}"
+            ));
+        }
+        if permissions != "(F)" {
+            return Err(format!(
+                "token file ACE for {account} is not full control ({permissions}): {trimmed}"
+            ));
+        }
+
+        let is_current_user = account.eq_ignore_ascii_case(current_user);
+        let is_allowed_extra = WINDOWS_ALLOWED_EXTRA_PRINCIPALS
+            .iter()
+            .any(|allowed| account.eq_ignore_ascii_case(allowed));
+        if !is_current_user && !is_allowed_extra {
+            return Err(format!(
+                "token file ACL grants access to unexpected principal `{account}`: {trimmed}"
+            ));
+        }
+        if is_current_user {
+            current_user_has_full_control = true;
+        }
+    }
+
+    if ace_count == 0 {
+        return Err(format!("icacls output contained no ACE lines: {output}"));
+    }
+    if !current_user_has_full_control {
+        return Err(format!(
+            "token file ACL lacks a full-control ACE for current user `{current_user}`: {output}"
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -438,55 +539,20 @@ mod tests {
 
     #[cfg(windows)]
     fn assert_restrictive_permissions(path: &Path) {
-        let output = std::process::Command::new("icacls")
+        let output = std::process::Command::new(windows_system_tool("icacls.exe"))
             .arg(path)
             .output()
             .unwrap();
         assert!(output.status.success(), "icacls failed for token file");
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let acl_lines: Vec<&str> = stdout
-            .lines()
-            .map(str::trim)
-            .filter(|line| line.contains(":("))
-            .collect();
-        assert_eq!(
-            acl_lines.len(),
-            1,
-            "expected exactly one explicit ACE on the token file, got: {stdout}"
-        );
-        let acl_line = acl_lines[0];
-        assert!(
-            acl_line.contains(":(F)"),
-            "expected full control ACE, got: {acl_line}"
-        );
-        assert!(
-            !acl_line.contains("(I)"),
-            "token file should not inherit parent ACEs: {acl_line}"
-        );
         let account = current_user_account();
-        assert!(
-            acl_line
-                .to_lowercase()
-                .contains(&format!("{}:(f)", account.to_lowercase())),
-            "expected explicit ACE for current user {account}, got: {acl_line}"
-        );
-        let lower = acl_line.to_lowercase();
-        for forbidden in [
-            "builtin\\administrators",
-            "nt authority\\system",
-            "everyone",
-            "builtin\\users",
-        ] {
-            assert!(
-                !lower.contains(forbidden),
-                "token file ACL should not grant access to {forbidden}: {acl_line}"
-            );
-        }
+        validate_windows_token_acl(&stdout, path, &account)
+            .unwrap_or_else(|reason| panic!("restrictive ACL check failed: {reason}"));
     }
 
     #[cfg(windows)]
     fn current_user_account() -> String {
-        let output = std::process::Command::new("whoami")
+        let output = std::process::Command::new(windows_system_tool("whoami.exe"))
             .args(["/user", "/fo", "csv", "/nh"])
             .output()
             .unwrap();
@@ -499,6 +565,115 @@ mod tests {
             .map(|field| field.trim().trim_matches('"').to_owned())
             .ok_or_else(|| "whoami returned no account".to_owned())
             .unwrap()
+    }
+
+    #[cfg(windows)]
+    const SAMPLE_TOKEN_PATH: &str =
+        r"C:\Users\local\AppData\Local\Temp\tuneport-test-1\tuneport\spotify_token.json";
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_acl_accepts_local_single_current_user_ace() {
+        let output = format!(
+            "{SAMPLE_TOKEN_PATH} local\\user:(F)\n\nSuccessfully processed 1 files; Failed processing 0 files\n"
+        );
+        assert!(
+            validate_windows_token_acl(&output, Path::new(SAMPLE_TOKEN_PATH), "local\\user")
+                .is_ok()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_acl_accepts_elevated_runner_default_dacl_aces() {
+        let output = format!(
+            "{SAMPLE_TOKEN_PATH} NT AUTHORITY\\SYSTEM:(F)\n                                                                                       BUILTIN\\Administrators:(F)\n                                                                                       runnervm8z2it\\runneradmin:(F)\n\nSuccessfully processed 1 files; Failed processing 0 files\n"
+        );
+        // Principal matching is case-insensitive.
+        assert!(
+            validate_windows_token_acl(
+                &output,
+                Path::new(SAMPLE_TOKEN_PATH),
+                "RUNNERVM8Z2IT\\RunnerAdmin"
+            )
+            .is_ok()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_acl_rejects_other_principals() {
+        for principal in [
+            "Everyone",
+            "BUILTIN\\Users",
+            "NT AUTHORITY\\Authenticated Users",
+            "DESKTOP-TEST\\otheruser",
+        ] {
+            let output = format!(
+                "{SAMPLE_TOKEN_PATH} local\\user:(F)\n                                                                                       {principal}:(F)\n"
+            );
+            let error =
+                validate_windows_token_acl(&output, Path::new(SAMPLE_TOKEN_PATH), "local\\user")
+                    .unwrap_err();
+            assert!(
+                error.contains(principal),
+                "expected principal {principal} to be rejected, got: {error}"
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_acl_rejects_inherited_aces() {
+        let output = format!("{SAMPLE_TOKEN_PATH} local\\user:(I)(F)\n");
+        let error =
+            validate_windows_token_acl(&output, Path::new(SAMPLE_TOKEN_PATH), "local\\user")
+                .unwrap_err();
+        assert!(error.contains("inherited"), "unexpected error: {error}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_acl_requires_current_user_full_control() {
+        let missing_current_user = format!(
+            "{SAMPLE_TOKEN_PATH} NT AUTHORITY\\SYSTEM:(F)\n                                                                                       BUILTIN\\Administrators:(F)\n"
+        );
+        let error = validate_windows_token_acl(
+            &missing_current_user,
+            Path::new(SAMPLE_TOKEN_PATH),
+            "local\\user",
+        )
+        .unwrap_err();
+        assert!(error.contains("local\\user"), "unexpected error: {error}");
+
+        let not_full_control = format!("{SAMPLE_TOKEN_PATH} local\\user:(RX)\n");
+        let error = validate_windows_token_acl(
+            &not_full_control,
+            Path::new(SAMPLE_TOKEN_PATH),
+            "local\\user",
+        )
+        .unwrap_err();
+        assert!(error.contains("full control"), "unexpected error: {error}");
+
+        let empty = "Successfully processed 1 files; Failed processing 0 files\n";
+        let error = validate_windows_token_acl(empty, Path::new(SAMPLE_TOKEN_PATH), "local\\user")
+            .unwrap_err();
+        assert!(error.contains("no ACE lines"), "unexpected error: {error}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_acl_rejects_extra_permission_entries() {
+        let output = format!(
+            "{SAMPLE_TOKEN_PATH} local\\user:(F)\n                                                                                       Everyone:(RX)\n"
+        );
+        let error =
+            validate_windows_token_acl(&output, Path::new(SAMPLE_TOKEN_PATH), "local\\user")
+                .unwrap_err();
+        assert!(
+            error.contains("not full control"),
+            "unexpected error: {error}"
+        );
     }
 
     #[cfg(not(any(unix, windows)))]

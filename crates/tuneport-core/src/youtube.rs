@@ -4,11 +4,14 @@
 //! [`Youtube::resolve`], and [`Youtube::download_mp3`]. The extractor and
 //! binary installation mechanics stay behind this wrapper.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use yt_dlp::Downloader;
+use yt_dlp::metadata::MetadataManager;
+use yt_dlp::model::format::FormatType;
 use yt_dlp::model::playlist::PlaylistEntry;
-use yt_dlp::model::selector::AudioQuality;
+use yt_dlp::model::selector::{AudioCodecPreference, AudioQuality, ThumbnailQuality};
+use yt_dlp::utils::fs::create_temp_file;
+use yt_dlp::{Downloader, VideoSelection, download};
 
 use crate::error::{Error, Result};
 
@@ -38,6 +41,9 @@ pub struct SearchResult {
 
 const WATCH_URL_PREFIX: &str = "https://www.youtube.com/watch?v=";
 const VIDEO_ID_LEN: usize = 11;
+/// Target MP3 audio bitrate: LAME's maximum, required by the owner decision
+/// recorded in `specs/02-youtube.md` (2026-12-19).
+const MP3_AUDIO_BITRATE: &str = "320k";
 
 /// YouTube client: search, resolve metadata, and download audio as MP3.
 pub struct Youtube {
@@ -132,14 +138,16 @@ impl Youtube {
         Ok(video)
     }
 
-    /// Downloads the video's audio stream as an MP3 at `dest` (honored as a
-    /// full path, never joined under the configured output directory),
+    /// Downloads the video's best audio stream and encodes it as a 320 kbps
+    /// (LAME max) MP3 at `dest` (honored as a full path, never joined under
+    /// the configured output directory), preserving video metadata and
     /// embedding the video thumbnail as cover art.
     ///
-    /// Progress is forwarded from the underlying crate as a `0.0..=1.0`
-    /// fraction; the wrapper never fabricates updates. Because the crate runs
-    /// the callback on its download worker, `progress` must be
-    /// `Send + Sync + 'static`. Returns the path of the written file.
+    /// Progress is forwarded from the underlying crate's download step as a
+    /// `0.0..=1.0` fraction; the wrapper never fabricates updates (the
+    /// transcode and thumbnail-embedding steps do not report progress).
+    /// Because the crate runs the callback on its download worker, `progress`
+    /// must be `Send + Sync + 'static`. Returns the path of the written file.
     pub async fn download_mp3<F>(
         &self,
         video: &Video,
@@ -151,21 +159,162 @@ impl Youtube {
     {
         let dest = absolute_destination(dest.into())?;
 
-        tracing::info!(video_id = %video.id, dest = ?dest, "downloading YouTube audio as MP3");
-        let path = self
-            .downloader
-            .download(video, dest)
+        // The fluent `.mp3` path in the crate hardcodes `-b:a 192k`. Select the
+        // same best-audio source format the crate would pick, download it to a
+        // unique temp file with that source extension so the crate copies it
+        // unchanged (no intermediate lossy MP3 pass), then transcode once to
+        // 320 kbps MP3 via the crate's public FFmpeg post-processing API.
+        let source_format = video
+            .select_audio_format(AudioQuality::Best, AudioCodecPreference::Any)
+            .ok_or_else(|| {
+                Error::youtube_download(
+                    &video.id,
+                    yt_dlp::error::Error::FormatNotAvailable {
+                        video_id: video.id.clone(),
+                        format_type: FormatType::Audio,
+                        available_formats: video
+                            .formats
+                            .iter()
+                            .map(|format| format.format_id.clone())
+                            .collect(),
+                    },
+                )
+            })?;
+        let source_ext = source_format.download_info.ext.as_str();
+
+        tracing::info!(
+            video_id = %video.id,
+            dest = ?dest,
+            source_ext,
+            "downloading YouTube audio as 320 kbps MP3"
+        );
+
+        let raw_guard = create_temp_file("tuneport_source", source_ext);
+        let raw_path = raw_guard.path().to_path_buf();
+
+        self.downloader
+            .download(video, raw_path.clone())
             .audio_only()
             .audio_quality(AudioQuality::Best)
-            .embed_thumbnail(true)
+            .embed_thumbnail(false)
             .with_progress(progress)
             .execute()
             .await
             .map_err(|source| Error::youtube_download(&video.id, source))?;
-        tracing::info!(video_id = %video.id, path = ?path, "downloaded YouTube audio as MP3");
 
-        Ok(path)
+        yt_dlp::utils::create_parent_dir(&dest)
+            .await
+            .map_err(|source| Error::youtube_download(&video.id, source))?;
+        remove_existing_destination(&dest)
+            .await
+            .map_err(|source| Error::youtube_download(&video.id, source))?;
+
+        self.downloader
+            .postprocess_audio_to_path(&raw_path, &dest, mp3_postprocess_config())
+            .await
+            .map_err(|source| Error::youtube_download(&video.id, source))?;
+
+        let metadata_manager =
+            MetadataManager::with_ffmpeg_path(&self.downloader.libraries().ffmpeg);
+        if let Err(error) = metadata_manager.add_metadata(&dest, video).await {
+            tracing::warn!(
+                video_id = %video.id,
+                dest = ?dest,
+                error = %crate::error::redact_source(&error),
+                "failed to add metadata to MP3; keeping downloaded audio"
+            );
+        }
+
+        self.embed_thumbnail_best_effort(video, &dest).await;
+
+        tracing::info!(
+            video_id = %video.id,
+            path = ?dest,
+            "downloaded YouTube audio as 320 kbps MP3"
+        );
+
+        Ok(dest)
     }
+
+    /// Downloads and embeds the best thumbnail as cover art using the crate's
+    /// public APIs. Best effort: failure logs a warning and keeps the MP3,
+    /// matching the crate's own `maybe_embed_thumbnail` behavior.
+    async fn embed_thumbnail_best_effort(&self, video: &Video, dest: &Path) {
+        let Some(thumbnail) = video.select_thumbnail(ThumbnailQuality::Best) else {
+            tracing::warn!(
+                video_id = %video.id,
+                dest = ?dest,
+                "no thumbnail available to embed into MP3"
+            );
+            return;
+        };
+        let thumb_guard = create_temp_file("tuneport_thumb", thumbnail_extension(&thumbnail.url));
+
+        match self
+            .downloader
+            .download_thumbnail(video, ThumbnailQuality::Best, thumb_guard.path())
+            .await
+        {
+            Ok(_) => {
+                if let Err(error) = self
+                    .downloader
+                    .embed_thumbnail_file(dest, thumb_guard.path())
+                    .await
+                {
+                    tracing::warn!(
+                        video_id = %video.id,
+                        dest = ?dest,
+                        error = %crate::error::redact_source(&error),
+                        "failed to embed thumbnail into MP3"
+                    );
+                }
+            }
+            Err(error) => {
+                tracing::warn!(
+                    video_id = %video.id,
+                    dest = ?dest,
+                    error = %crate::error::redact_source(&error),
+                    "failed to download thumbnail for MP3 embedding"
+                );
+            }
+        }
+    }
+}
+
+/// Builds the FFmpeg post-processing config for 320 kbps MP3.
+fn mp3_postprocess_config() -> download::PostProcessConfig {
+    download::PostProcessConfig::new()
+        .with_audio_codec(download::AudioCodec::MP3)
+        .with_audio_bitrate(MP3_AUDIO_BITRATE)
+}
+
+/// Removes a pre-existing destination before post-processing. The crate's
+/// post-processing command does not pass `-y`, so an existing file would make
+/// FFmpeg fail (the previous fluent MP3 path passed `-y` and overwrote it).
+async fn remove_existing_destination(path: &Path) -> std::result::Result<(), yt_dlp::error::Error> {
+    match tokio::fs::remove_file(path).await {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(yt_dlp::error::Error::io_with_path(
+            "removing existing MP3 destination",
+            path,
+            error,
+        )),
+    }
+}
+
+/// Picks a safe file extension for a thumbnail URL, falling back to `jpg`.
+fn thumbnail_extension(url: &str) -> &str {
+    url.split('?')
+        .next()
+        .and_then(|path| path.rsplit('/').next())
+        .and_then(|name| name.rsplit_once('.').map(|(_, ext)| ext))
+        .filter(|ext| {
+            !ext.is_empty()
+                && ext.len() <= 5
+                && ext.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+        .unwrap_or("jpg")
 }
 
 /// Canonicalizes a bare video id or validates an absolute http(s) URL.
@@ -446,5 +595,56 @@ mod tests {
             absolute_destination(absolute.clone()).expect("absolute dest"),
             absolute
         );
+    }
+
+    #[test]
+    fn mp3_postprocess_config_encodes_lame_mp3_at_320k() {
+        let config = mp3_postprocess_config();
+
+        assert_eq!(MP3_AUDIO_BITRATE, "320k");
+        assert_eq!(config.audio_codec, Some(download::AudioCodec::MP3));
+        assert_eq!(config.audio_bitrate.as_deref(), Some("320k"));
+        assert!(!config.is_empty());
+    }
+
+    #[test]
+    fn thumbnail_extension_extracts_safe_suffix_or_defaults_to_jpg() {
+        assert_eq!(
+            thumbnail_extension("https://i.ytimg.com/vi/jNQXAC9IVRw/maxresdefault.jpg?sqp=abc"),
+            "jpg"
+        );
+        assert_eq!(
+            thumbnail_extension("https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.png"),
+            "png"
+        );
+        assert_eq!(
+            thumbnail_extension("https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.webp"),
+            "webp"
+        );
+        assert_eq!(
+            thumbnail_extension("https://i.ytimg.com/vi/jNQXAC9IVRw/no-extension"),
+            "jpg"
+        );
+        assert_eq!(
+            thumbnail_extension("https://i.ytimg.com/vi/jNQXAC9IVRw/bad.ext/../x"),
+            "jpg"
+        );
+        assert_eq!(thumbnail_extension(""), "jpg");
+    }
+
+    #[tokio::test]
+    async fn remove_existing_destination_removes_file_and_ignores_missing() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("song.mp3");
+        std::fs::write(&path, b"stale").expect("write stale destination");
+
+        remove_existing_destination(&path)
+            .await
+            .expect("removing existing destination succeeds");
+        assert!(!path.exists());
+
+        remove_existing_destination(&path)
+            .await
+            .expect("missing destination is not an error");
     }
 }

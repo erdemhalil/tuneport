@@ -5,6 +5,8 @@
 //! cargo run -p tuneport-core --example download -- download <url-or-id> [--out DIR]
 //! ```
 //!
+//! Downloads encode best-source audio to a 320 kbps MP3 with embedded cover art.
+//!
 //! Binaries (yt-dlp + ffmpeg) auto-install into local `./libs` on first use;
 //! downloads land in `./downloads` unless `--out` is given. The example owns
 //! its Tokio runtime; core never creates one.
@@ -29,7 +31,7 @@ Usage:
 
 Commands:
   search                 Search YouTube and print up to N available results
-  download               Resolve a video id/URL and download its audio as MP3
+  download               Resolve a video id/URL and download its audio as a 320 kbps MP3
 
 Options:
   --limit <N>            Maximum number of search results (default: 5)

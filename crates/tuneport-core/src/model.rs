@@ -3,6 +3,9 @@
 //! Track and collection shapes follow `specs/01-architecture.md`'s starting
 //! point with the M2 spec's mapping rules (`specs/04-spotify.md`, parity P7).
 
+use std::fmt;
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 
 /// The virtual collection id for Spotify's Liked Songs (parity P7).
@@ -67,4 +70,279 @@ pub struct CollectionPage {
     pub total: u64,
     pub limit: u32,
     pub offset: u64,
+}
+
+/// An item offered to [`crate::Queue::propose`] (spec `05-queue.md`).
+///
+/// Paths are never supplied by callers: the queue derives the planned
+/// filename from these fields (parity P3) and confines it to the configured
+/// music directory.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProposedItem {
+    pub video_id: String,
+    pub track_name: String,
+    pub artist_name: String,
+    pub all_artists: Vec<String>,
+    pub use_artist_in_filename: bool,
+    /// Present when scored by the match flow; `None` bypasses the confidence
+    /// floor (`specs/05-queue.md`, gate 3).
+    pub confidence: Option<u8>,
+}
+
+/// Who initiated a proposal or approval action, recorded in the audit log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Initiator {
+    Human,
+    Agent,
+}
+
+impl Initiator {
+    /// Stable lowercase identifier stored in SQLite and the audit log.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Human => "human",
+            Self::Agent => "agent",
+        }
+    }
+}
+
+impl fmt::Display for Initiator {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl FromStr for Initiator {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "human" => Ok(Self::Human),
+            "agent" => Ok(Self::Agent),
+            other => Err(format!("unknown initiator {other:?}")),
+        }
+    }
+}
+
+/// Why a proposed job needs human approval (`specs/05-queue.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalReason {
+    BatchOverLimit,
+    ConfidenceBelowFloor,
+}
+
+impl ApprovalReason {
+    /// Stable lowercase identifier stored in `jobs.reason` and the audit log.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BatchOverLimit => "batch_over_limit",
+            Self::ConfidenceBelowFloor => "confidence_below_floor",
+        }
+    }
+}
+
+impl fmt::Display for ApprovalReason {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl FromStr for ApprovalReason {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "batch_over_limit" => Ok(Self::BatchOverLimit),
+            "confidence_below_floor" => Ok(Self::ConfidenceBelowFloor),
+            other => Err(format!("unknown approval reason {other:?}")),
+        }
+    }
+}
+
+/// Lifecycle state of a [`DownloadJob`].
+///
+/// The JSON representation is internally tagged by `state` and matches the
+/// `jobs` table's `state`/`output_path`/`reason` columns.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum JobState {
+    PendingApproval,
+    Queued,
+    Active,
+    Completed { output_path: String },
+    Failed { reason: String },
+    Rejected { reason: String },
+}
+
+/// Payload-free view of a job state, used for filtering and DB state text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobStateKind {
+    PendingApproval,
+    Queued,
+    Active,
+    Completed,
+    Failed,
+    Rejected,
+}
+
+impl JobStateKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PendingApproval => "pending_approval",
+            Self::Queued => "queued",
+            Self::Active => "active",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
+impl From<&JobState> for JobStateKind {
+    fn from(state: &JobState) -> Self {
+        match state {
+            JobState::PendingApproval => Self::PendingApproval,
+            JobState::Queued => Self::Queued,
+            JobState::Active => Self::Active,
+            JobState::Completed { .. } => Self::Completed,
+            JobState::Failed { .. } => Self::Failed,
+            JobState::Rejected { .. } => Self::Rejected,
+        }
+    }
+}
+
+impl FromStr for JobStateKind {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "pending_approval" => Ok(Self::PendingApproval),
+            "queued" => Ok(Self::Queued),
+            "active" => Ok(Self::Active),
+            "completed" => Ok(Self::Completed),
+            "failed" => Ok(Self::Failed),
+            "rejected" => Ok(Self::Rejected),
+            other => Err(format!("unknown job state {other:?}")),
+        }
+    }
+}
+
+/// One download job (`specs/05-queue.md`).
+///
+/// `filename` is the planned output filename (relative to `music_dir`),
+/// computed once by the queue from the P3 rules + collision suffix so
+/// dedupe, collision handling, and the M3b executor all use the same name.
+/// The state payload (`output_path` or `reason`) is flattened into the JSON
+/// object alongside the other fields.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DownloadJob {
+    pub id: String,
+    pub video_id: String,
+    pub track_name: String,
+    pub artist_name: String,
+    pub all_artists: Vec<String>,
+    pub use_artist_in_filename: bool,
+    /// Planned filename relative to the music directory; contains no path
+    /// separators. Callers never supply this.
+    pub filename: String,
+    pub requested_by: Initiator,
+    #[serde(flatten)]
+    pub state: JobState,
+    /// Always `0` unless the state is [`JobState::Active`].
+    pub progress: u8,
+    /// RFC 3339 UTC timestamp.
+    pub created_at: String,
+    /// RFC 3339 UTC timestamp.
+    pub updated_at: String,
+}
+
+/// Result of one item in a [`crate::Queue::propose`] batch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum ProposalOutcome {
+    /// Newly queued, or the existing `Queued`/`Active` job for the same
+    /// `video_id`.
+    Queued { job_id: String },
+    /// Dedupe hit against a `Completed` job whose output file still exists.
+    Completed { job_id: String, output_path: String },
+    /// Newly pending approval, or the existing `PendingApproval` job for the
+    /// same `video_id`.
+    PendingApproval {
+        job_id: String,
+        reason: ApprovalReason,
+    },
+}
+
+/// Query filter for [`crate::Queue::list`].
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum JobFilter {
+    #[default]
+    All,
+    Id(String),
+    State(JobStateKind),
+    Initiator(Initiator),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_job_json_matches_state_columns() {
+        let job = DownloadJob {
+            id: "job-1".to_owned(),
+            video_id: "jNQXAC9IVRw".to_owned(),
+            track_name: "Song".to_owned(),
+            artist_name: "Artist".to_owned(),
+            all_artists: vec!["Artist".to_owned()],
+            use_artist_in_filename: true,
+            filename: "Artist - Song.mp3".to_owned(),
+            requested_by: Initiator::Agent,
+            state: JobState::Completed {
+                output_path: "/music/Artist - Song.mp3".to_owned(),
+            },
+            progress: 0,
+            created_at: "2026-12-19T00:00:00.000Z".to_owned(),
+            updated_at: "2026-12-19T00:00:01.000Z".to_owned(),
+        };
+
+        let value = serde_json::to_value(&job).expect("serialize job");
+        assert_eq!(value["state"], "completed");
+        assert_eq!(value["output_path"], "/music/Artist - Song.mp3");
+        assert_eq!(value["requested_by"], "agent");
+        assert!(value.get("reason").is_none());
+
+        let round_trip: DownloadJob = serde_json::from_value(value).expect("deserialize job");
+        assert_eq!(round_trip, job);
+    }
+
+    #[test]
+    fn proposal_outcome_and_state_kind_json_are_snake_case() {
+        let outcome = ProposalOutcome::PendingApproval {
+            job_id: "job-1".to_owned(),
+            reason: ApprovalReason::ConfidenceBelowFloor,
+        };
+        let value = serde_json::to_value(&outcome).expect("serialize outcome");
+        assert_eq!(value["outcome"], "pending_approval");
+        assert_eq!(value["reason"], "confidence_below_floor");
+        assert_eq!(
+            serde_json::from_value::<ProposalOutcome>(value).expect("round-trip outcome"),
+            outcome
+        );
+
+        assert_eq!(JobStateKind::from(&JobState::Queued).as_str(), "queued");
+        assert_eq!(
+            "batch_over_limit"
+                .parse::<ApprovalReason>()
+                .expect("parse reason"),
+            ApprovalReason::BatchOverLimit
+        );
+        assert_eq!(
+            "agent".parse::<Initiator>().expect("parse initiator"),
+            Initiator::Agent
+        );
+    }
 }

@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/tuneport-core",
+    "crates/tuneport-mcp",
+    "crates/tuneport-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+tuneport-core = { path = "crates/tuneport-core" }
+tuneport-mcp = { path = "crates/tuneport-mcp" }
+
+anyhow = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.0", default-features = false }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

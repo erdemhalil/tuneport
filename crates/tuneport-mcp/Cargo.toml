@@ -1,0 +1,16 @@
+[package]
+name = "tuneport-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+tuneport-core.workspace = true
+
+[lints.cargo]
+# `tracing` is pre-wired per 01-architecture.md's logging rule; MCP tools
+# start using it in M5.
+unused_dependencies = "allow"

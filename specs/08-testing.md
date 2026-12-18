@@ -32,17 +32,44 @@ Known, documented parity losses (allowed): the `madeForKids` clean/
 explicit signal and search view counts (charter: dropped), the Redis
 1-hour TTL store (dropped), fake progress milestones (dropped).
 
+## Toolchain and checks
+
+The Rust equivalents of the TS toolchain, for orientation:
+
+| TS | Rust | Notes |
+|----|------|-------|
+| prettier | `rustfmt` | `cargo fmt --all` (write), `cargo fmt --all -- --check` (CI) |
+| eslint + tsc | `clippy` | `cargo clippy --workspace --all-targets -- -D warnings` — clippy runs the compiler, so it is also the type-check gate; there is no separate typecheck step |
+| vitest | `cargo test` | plus the `#[ignore]` network tests, run manually per milestone |
+
+`rust-toolchain.toml` pins the exact toolchain (currently 1.100.1) so
+every agent and every CI run produce identical rustfmt/clippy output;
+bumping it is a deliberate, reviewer-approved PR on its own. `cargo
+check` is the fast inner loop while developing; clippy subsumes it at PR
+time.
+
+Supply chain, added by the M1 scaffold when the workspace exists:
+`cargo-deny` as a separate CI job — `check licenses advisories`, with a
+`deny.toml` whose license allowlist is MIT/Apache-2.0/ISC/BSD-3-Clause/
+Unicode-3.0 plus GPL-3.0 allowed **only** for the `yt-dlp` crate
+(charter decision 3, so an accidental GPL or incompatible dependency
+fails CI instead of slipping in). Separate job: it never slows the
+format/clippy/test loop.
+
 ## CI
 
 Keep the existing Node workflows untouched while the TS app exists.
 
 Add `.github/workflows/rust.yml`, triggered on PRs and on pushes to
 `rust-rewrite` (plus `workflow_dispatch`), path-filtered to
-`crates/**`, `Cargo.*`, `.github/workflows/rust.yml`:
+`crates/**`, `Cargo.*`, `rust-toolchain.toml`, `deny.toml`,
+`.github/workflows/rust.yml`:
 
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - `cargo test --workspace` (excludes `#[ignore]` network tests by default)
+- `cargo deny --workspace check licenses advisories` — separate job (see
+  Toolchain and checks above), so it never slows the loop
 
 Windows runner (`windows-latest`) — the product is a Windows-first
 desktop app and the owner's machine is Windows; Linux/macOS builds are

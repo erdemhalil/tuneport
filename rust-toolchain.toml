@@ -1,0 +1,5 @@
+[toolchain]
+# Pinned so every agent and CI run produce identical rustfmt/clippy output.
+# Bump only in its own deliberate, reviewer-approved PR.
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

@@ -21,10 +21,18 @@ Rules:
   (types, modules, screens, crate picks) are yours to design; note
   deviations in the PR. Owner approval is only for charter decisions and
   guardrails (see `specs/09-coordination.md`).
-- Every PR: run `cargo fmt --check`, `cargo clippy --workspace --all-targets
-  -- -D warnings`, `cargo test --workspace`; run your milestone's
-  `#[ignore]` network tests and paste results into the PR body
-  (`specs/08-testing.md`).
+- Toolchain is pinned by `rust-toolchain.toml` — rustup resolves it
+  automatically; bump it only in its own deliberate PR.
+- Formatting/linting: `rustfmt` is the formatter (prettier's role);
+  `clippy` is the linter **and** the type-check gate (eslint + tsc's
+  roles — clippy runs the compiler, no separate typecheck step exists);
+  `cargo check` is your fast inner loop while coding. Format with
+  `cargo fmt --all` before every PR; `cargo clippy --fix` is fine when
+  it keeps the diff readable.
+- Every PR: `cargo fmt --all -- --check`, `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo test --workspace` all green; run
+  your milestone's `#[ignore]` network tests and paste results into the
+  PR body (`specs/08-testing.md`).
 - Reviewers: apply the owning spec's Acceptance checklist plus the review
   bar in `specs/08-testing.md`; cite the spec — and for the UI, the taste
   bar in `specs/07-ui.md`.

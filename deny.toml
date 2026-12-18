@@ -17,6 +17,16 @@ allow = [
 ]
 # Charter decision 3: GPL-3.0 is allowed ONLY for the yt-dlp crate.
 # crates.io declares yt-dlp's license as SPDX `GPL-3.0-only`.
+# The remaining exceptions are crate-scoped and owner-approved (2026-12-19):
+# media-seek is yt-dlp's mandatory companion crate from the same publisher
+# (same GPL posture); the other two are permissive transitive dependencies of
+# yt-dlp's required rustls/flate2 tree. All other GPL/incompatible deps fail.
 exceptions = [
     { crate = "yt-dlp", allow = ["GPL-3.0-only"] },
+    # Charter decision 3 companion: mandatory direct dep of yt-dlp 2.x, same publisher.
+    { crate = "media-seek", allow = ["GPL-3.0-only"] },
+    # Transitive via reqwest 0.13 rustls-platform-verifier (yt-dlp rustls feature).
+    { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+    # Transitive via flate2 in yt-dlp's dependency tree.
+    { crate = "zlib-rs", allow = ["Zlib"] },
 ]

@@ -20,7 +20,9 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
 tracing.workspace = true
 url.workspace = true
+yt-dlp = { version = "2.11.1", features = ["rustls"] }
 
 [dev-dependencies]
 axum.workspace = true
+tempfile = "3"
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }

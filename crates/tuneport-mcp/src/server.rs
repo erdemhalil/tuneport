@@ -242,7 +242,6 @@ impl BoundMcpServer {
         self.local_addr.port()
     }
 
-    /// The bound loopback socket address (`127.0.0.1:{port}`).
     pub fn local_addr(&self) -> SocketAddr {
         self.local_addr
     }
@@ -306,7 +305,6 @@ impl TuneportMcpService {
 
 #[tool_router]
 impl TuneportMcpService {
-    /// Read live limits and queue depth.
     #[tool(
         name = "get_limits",
         description = GET_LIMITS_DESCRIPTION,
@@ -345,7 +343,6 @@ impl TuneportMcpService {
         }))
     }
 
-    /// List all collections across every Spotify playlist page.
     #[tool(
         name = "list_collections",
         description = LIST_COLLECTIONS_DESCRIPTION,
@@ -395,7 +392,6 @@ impl TuneportMcpService {
         Ok(Json(collections))
     }
 
-    /// List one page of tracks in a collection.
     #[tool(
         name = "list_tracks",
         description = LIST_TRACKS_DESCRIPTION,
@@ -426,7 +422,6 @@ impl TuneportMcpService {
         Ok(Json(page))
     }
 
-    /// Search YouTube and score candidates against a track.
     #[tool(
         name = "match_track",
         description = MATCH_TRACK_DESCRIPTION,
@@ -474,7 +469,6 @@ impl TuneportMcpService {
         Ok(Json(candidates))
     }
 
-    /// Raw YouTube search returning unscored candidates.
     #[tool(
         name = "search_youtube",
         description = SEARCH_YOUTUBE_DESCRIPTION,
@@ -513,7 +507,6 @@ impl TuneportMcpService {
         Ok(Json(candidates))
     }
 
-    /// The only write tool: propose download items as an agent batch.
     #[tool(
         name = "queue_downloads",
         description = QUEUE_DOWNLOADS_DESCRIPTION,
@@ -551,7 +544,6 @@ impl TuneportMcpService {
         Ok(Json(ProposalOutcomesResponse { outcomes }))
     }
 
-    /// Read job status by ids or for all jobs.
     #[tool(
         name = "job_status",
         description = JOB_STATUS_DESCRIPTION,

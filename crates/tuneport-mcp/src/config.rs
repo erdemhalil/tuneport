@@ -10,7 +10,6 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use tuneport_core::QueueConfig;
 
-/// Snapshot of the configuration values the MCP tools read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct McpConfig {
     /// Confinement root for downloads; where MP3 files are saved.
@@ -21,15 +20,12 @@ pub struct McpConfig {
     pub hourly_download_cap: u32,
     /// Items with a `confidence` below this floor require human approval.
     pub confidence_floor: u8,
-    /// Executor parallel download count (reported by `get_limits`).
     pub concurrent_downloads: usize,
     /// Query suffix used by `match_track` (config key `match_query_suffix`).
     pub match_query_suffix: String,
 }
 
 impl McpConfig {
-    /// Builds the MCP configuration view from core queue settings plus the
-    /// configured match query suffix.
     pub fn from_queue_config(queue: &QueueConfig, match_query_suffix: impl Into<String>) -> Self {
         Self {
             music_dir: queue.music_dir.clone(),
@@ -52,14 +48,12 @@ pub struct LiveConfig {
 }
 
 impl LiveConfig {
-    /// Creates a shared live config with an initial snapshot.
     pub fn new(config: McpConfig) -> Self {
         Self {
             inner: Arc::new(RwLock::new(config)),
         }
     }
 
-    /// Returns the current configuration snapshot.
     pub fn snapshot(&self) -> McpConfig {
         self.read_guard().clone()
     }

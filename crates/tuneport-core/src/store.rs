@@ -112,12 +112,10 @@ impl Store {
         })
     }
 
-    /// Opens the database at the architecture path.
     pub fn open_default() -> Result<Self> {
         Self::open(Self::default_location()?)
     }
 
-    /// The database file backing this store.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -320,7 +318,6 @@ pub(crate) fn update_job_progress(
     Ok(())
 }
 
-/// Inserts one audit row with JSON `detail`.
 pub(crate) fn insert_audit(
     conn: &Connection,
     ts: &str,
@@ -541,7 +538,6 @@ impl RawJobRow {
     }
 }
 
-/// Derives the `ProposalOutcome` returned for an existing dedupe target.
 pub(crate) fn outcome_for_existing(stored: &StoredJob) -> Result<ProposalOutcome> {
     match &stored.job.state {
         JobState::Completed { output_path } => Ok(ProposalOutcome::Completed {

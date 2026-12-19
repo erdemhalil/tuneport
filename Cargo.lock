@@ -2035,6 +2035,7 @@ dependencies = [
  "rune-codecs",
  "rune-core",
  "rune-cpu-boot",
+ "rune-dbus",
  "rune-devtools",
  "rune-edit",
  "rune-el",
@@ -2043,6 +2044,8 @@ dependencies = [
  "rune-image",
  "rune-json",
  "rune-layout",
+ "rune-media-av",
+ "rune-media-surface",
  "rune-motion",
  "rune-objc",
  "rune-paint",
@@ -2061,6 +2064,7 @@ dependencies = [
  "rune-wayland",
  "rune-win32",
  "rune-window",
+ "rune-x11",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -2248,10 +2252,13 @@ dependencies = [
  "rune-codecs",
  "rune-core",
  "rune-cpu-boot",
+ "rune-dbus",
  "rune-el",
  "rune-gpu",
  "rune-image",
  "rune-json",
+ "rune-media-av",
+ "rune-media-surface",
  "rune-motion",
  "rune-objc",
  "rune-paint",
@@ -2266,6 +2273,7 @@ dependencies = [
  "rune-wayland",
  "rune-win32",
  "rune-window",
+ "rune-x11",
  "web-sys",
 ]
 
@@ -2327,6 +2335,38 @@ version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=e6ab1815ffe7519dd0fdaf20ff97bbe2365be718#e6ab1815ffe7519dd0fdaf20ff97bbe2365be718"
 
 [[package]]
+name = "rune-media-av"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=e6ab1815ffe7519dd0fdaf20ff97bbe2365be718#e6ab1815ffe7519dd0fdaf20ff97bbe2365be718"
+dependencies = [
+ "bytemuck",
+ "libc",
+ "rune-core",
+ "rune-gpu",
+ "rune-image",
+ "rune-media-surface",
+ "rune-objc",
+ "rune-staging",
+ "rune-win32",
+]
+
+[[package]]
+name = "rune-media-surface"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=e6ab1815ffe7519dd0fdaf20ff97bbe2365be718#e6ab1815ffe7519dd0fdaf20ff97bbe2365be718"
+dependencies = [
+ "bytemuck",
+ "libc",
+ "rune-core",
+ "rune-gpu",
+ "rune-image",
+ "rune-objc",
+ "rune-staging",
+ "rune-wgsl",
+ "rune-win32",
+]
+
+[[package]]
 name = "rune-motion"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=e6ab1815ffe7519dd0fdaf20ff97bbe2365be718#e6ab1815ffe7519dd0fdaf20ff97bbe2365be718"
@@ -2385,6 +2425,7 @@ dependencies = [
  "rune-paint",
  "rune-present",
  "rune-staging",
+ "rune-wgsl",
  "rune-win32",
  "web-sys",
 ]
@@ -2484,6 +2525,7 @@ dependencies = [
  "libc",
  "raw-window-handle",
  "rune-core",
+ "rune-dbus",
  "rune-el",
  "rune-gpu",
  "rune-host",
@@ -2496,6 +2538,7 @@ dependencies = [
  "rune-wayland",
  "rune-win32",
  "rune-window",
+ "rune-x11",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -2609,6 +2652,7 @@ dependencies = [
  "rune-objc",
  "rune-wayland",
  "rune-win32",
+ "rune-x11",
  "wasm-bindgen",
 ]
 
@@ -2654,6 +2698,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-wgsl"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=e6ab1815ffe7519dd0fdaf20ff97bbe2365be718#e6ab1815ffe7519dd0fdaf20ff97bbe2365be718"
+
+[[package]]
 name = "rune-win-com"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=e6ab1815ffe7519dd0fdaf20ff97bbe2365be718#e6ab1815ffe7519dd0fdaf20ff97bbe2365be718"
@@ -2678,11 +2727,21 @@ dependencies = [
  "rune-alloc",
  "rune-core",
  "rune-objc",
+ "rune-unix",
  "rune-wayland",
  "rune-win32",
+ "rune-x11",
  "rune-xkb",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "rune-x11"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=e6ab1815ffe7519dd0fdaf20ff97bbe2365be718#e6ab1815ffe7519dd0fdaf20ff97bbe2365be718"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

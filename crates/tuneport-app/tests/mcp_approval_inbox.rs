@@ -112,7 +112,6 @@ fn mcp_six_item_agent_batch_appears_in_the_ui_approval_inbox() {
     assert_ne!(persisted_port, 0, "auto-assigned MCP port is persisted");
     println!("MCP endpoint ready on loopback: {endpoint} (persisted mcp_port={persisted_port})");
 
-    // Real rmcp client in the app runtime calls queue_downloads with 6 items.
     let items: Vec<Value> = (0..6)
         .map(|index| {
             json!({

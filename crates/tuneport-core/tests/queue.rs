@@ -668,7 +668,6 @@ fn dedupe_returns_existing_jobs_for_completed_queued_active_and_pending() {
         "completed dedupe must not create a new row"
     );
 
-    // Queued.
     let queued_outcome = queue
         .propose(
             vec![high("dedupe-queu1", "Queued", "Artist")],
@@ -694,7 +693,6 @@ fn dedupe_returns_existing_jobs_for_completed_queued_active_and_pending() {
         }]
     );
 
-    // Active.
     queue.mark_active(&queued_id).expect("activate queued");
     let re_active = queue
         .propose(
@@ -710,7 +708,6 @@ fn dedupe_returns_existing_jobs_for_completed_queued_active_and_pending() {
         }]
     );
 
-    // PendingApproval (confidence floor).
     let pending_outcome = queue
         .propose(
             vec![item("dedupe-pend1", "Weak", "Artist", Some(10))],

@@ -483,7 +483,6 @@ impl QueueFacade {
         self.inner.propose(items, initiator, note)
     }
 
-    /// Reads jobs matching `filter`.
     pub fn list(&self, filter: JobFilter) -> Result<Vec<DownloadJob>> {
         self.inner.list(filter)
     }

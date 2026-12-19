@@ -5,7 +5,6 @@
 //! real album art. Style and palette are derived from the seed index so scenes
 //! stay byte-for-byte reproducible without shipping copyrighted artwork.
 
-/// A 256x256 flat-shape album cover for `seed`.
 pub fn scene_cover_svg(seed: u32) -> String {
     let style = seed % 8;
     let palette = ((seed / 8) * 3 + seed * 5) % 8;

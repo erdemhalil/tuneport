@@ -1,104 +1,178 @@
 # Tuneport
 
-Tuneport helps you move from streaming to ownership: sign in with Spotify, select tracks or playlists, match them on YouTube, and queue MP3 downloads with progress tracking.
+Tuneport is a single-user, local-first Windows desktop app for moving music from streaming to ownership: browse your Spotify library, match tracks on YouTube, and save permanent 320 kbps MP3 files to a folder on your own disk. A built-in loopback MCP server lets AI agents search, match, and propose downloads under the same human-approved guardrails as the UI.
 
-## What You Can Do
+The legacy Next.js web app was retired at the M7 cutover; this repository is now the Rust workspace (`tuneport-core`, `tuneport-mcp`, `tuneport-app`), the specs, and the parity record in [`PARITY.md`](PARITY.md).
 
-- Sign in with Spotify and browse liked songs or playlists
-- Match tracks against YouTube results
-- Queue single or batch downloads
-- Track active, completed, and failed jobs in the downloads widget
-- Use either Spotify Library mode or YouTube to MP3 mode
-- Switch between dark and light themes in the app
+## Screenshots
 
-## Stack
+| Library | Match panel | Jobs & approvals |
+| --- | --- | --- |
+| ![Library screen with connected Spotify collections and album art](crates/tuneport-app/snapshots/library-connected-1280x800.png) | ![Match panel with ranked YouTube candidates and duration confidence](crates/tuneport-app/snapshots/match-panel-1280x800.png) | ![Jobs panel showing queued, active, completed, failed, and pending-approval jobs](crates/tuneport-app/snapshots/jobs-all-1280x800.png) |
 
-- Next.js (Pages Router)
-- React + TypeScript
-- next-auth for Spotify authentication
-- tRPC for API routing
-- Tailwind CSS for styling
-- BullMQ + Redis for queueing and caching
-- yt-dlp + FFmpeg for audio extraction
+## Quick start
 
-## Requirements
+### Prerequisites
 
-- [Docker](https://docs.docker.com/engine/install/)
-- [Spotify app credentials](https://developer.spotify.com/dashboard)
-- [YouTube Data API key](https://developers.google.com/youtube/registering_an_application)
+- **Rust**: install via [rustup](https://rustup.rs/). The toolchain, `rustfmt`, and `clippy` are pinned by `rust-toolchain.toml` and resolved automatically. No Node.js or npm is needed.
+- **Network access**: Spotify OAuth/API calls and YouTube search/downloads. On first download use, the app auto-installs managed `yt-dlp` and `ffmpeg` binaries into `{config_dir}/tuneport/bin/` and reuses them afterwards.
+- **Spotify Developer app** (for library browsing): create one in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) with the exact redirect URI `http://127.0.0.1:8765/callback`. Only the public Client ID is needed; the app uses Authorization Code with PKCE (no client secret).
+- Windows is the primary platform; Linux and macOS builds are best-effort CI targets.
 
-For local Spotify auth, add this callback URL in your Spotify app settings:
+### Build and run
 
-- `http://127.0.0.1:3000/api/auth/callback/spotify`
+```powershell
+cargo run -p tuneport-app --release
+```
 
-## Quick Start (Docker Compose)
+Or build and launch the binary directly:
 
-1. Create your env file from `.env.example`:
+```powershell
+cargo build --release -p tuneport-app
+.\target\release\tuneport-app.exe
+```
 
-   ```bash
-   cp .env.example .env
-   ```
+On first launch, Tuneport opens its desktop window and creates its database under `{config_dir}/tuneport/tuneport.db` (on Windows: `%APPDATA%\tuneport\tuneport.db`). The MCP server starts inside the app process on a loopback port; the first-run auto-assigned port is persisted to `config.toml` and shown in Settings.
 
-2. Fill in `.env` values:
-   - `AUTH_SECRET` (generate with `npx auth secret`)
-   - `NEXTAUTH_URL` (use `http://127.0.0.1:3000` for local Docker runs)
-   - `SPOTIFY_CLIENT_ID`
-   - `SPOTIFY_CLIENT_SECRET`
-   - `YOUTUBE_API_KEY`
-   - `REDIS_PASSWORD` (optional)
+## Setup
 
-3. Start app + Redis:
+### Spotify
 
-   ```bash
-   docker compose up -d --build
-   ```
+1. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), create an app and add `http://127.0.0.1:8765/callback` as a redirect URI (it must match exactly; change `spotify_redirect_uri` in Settings/config if you register a different loopback URI).
+2. Open **Settings** in Tuneport, paste your public **Client ID**, and click **Save changes**.
+3. Click **Connect Spotify** and finish signing in in the browser window that opens. The app requests read-only scopes only (`user-library-read playlist-read-private user-read-email user-read-private`).
+4. The refresh token is saved to `{config_dir}/tuneport/spotify_token.json` with restrictive permissions (0600 on Unix, restricted ACL on Windows). It is never logged and never returned by MCP tools. Use **Reconnect Spotify** if the session is revoked.
 
-4. Open http://127.0.0.1:3000
+### YouTube
 
-5. Stop services:
+No YouTube Data API key is required. YouTube search and audio download go through the managed `yt-dlp` and `ffmpeg` binaries, which auto-install into `{config_dir}/tuneport/bin/` on first use. **Settings** shows binary presence and has **Check for updates** (uses the `yt-dlp` crate's update path; Tuneport never shells out to a PATH-installed binary).
 
-   ```bash
-   docker compose down
-   ```
+## Configuration
 
-## Optional: Local development without Docker
+Tuneport uses one `config.toml` at `{config_dir}/tuneport/config.toml` — on Windows `%APPDATA%\tuneport\config.toml`; on Linux/macOS the platform config dir via `dirs`. It is written by the Settings screen (atomic replace). Missing keys fall back to defaults; malformed TOML or out-of-range values surface an error naming the file. The app reads no configuration environment variables (`RUST_LOG` only filters logs, default `info`).
 
-Use this if you want to run with `npm` directly.
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `music_dir` | `{home}/Music/Tuneport` | Destination folder for MP3s and the confinement root for all downloads. |
+| `confidence_floor` | `60` | `0..=100`; candidates below this floor need human approval, and auto-match only auto-accepts at or above it. |
+| `max_auto_batch` | `5` | Batches larger than this land entirely in the approval inbox; at least `1`. |
+| `hourly_download_cap` | `50` | Maximum download starts per rolling hour; excess jobs stay visibly queued. |
+| `concurrent_downloads` | `2` | Parallel download workers; FIFO dispatch. |
+| `match_query_suffix` | `"autogenerated"` | Appended to the match query `"{primary_artist} {track_name} {suffix}"`. |
+| `spotify_client_id` | `""` | Public Spotify dashboard app Client ID (empty until configured). |
+| `spotify_redirect_uri` | `"http://127.0.0.1:8765/callback"` | Exact loopback redirect URI registered with Spotify. |
+| `mcp_port` | `0` | `0` auto-assigns a free loopback port on first run and persists it; `1..=65535` pins a port. |
 
-Extra requirements:
+Paths resolved under `{config_dir}/tuneport/`:
 
-- [Node.js and npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm)
-- [Redis](https://hub.docker.com/_/redis)
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp?tab=readme-ov-file#installation) available in PATH
-- [FFmpeg](https://www.ffmpeg.org/download.html) available in PATH
+| What | Location |
+| --- | --- |
+| Config | `{config_dir}/tuneport/config.toml` (Windows: `%APPDATA%\tuneport\config.toml`) |
+| Database | `{config_dir}/tuneport/tuneport.db` (SQLite, WAL mode; jobs, audit log, schema version) |
+| Managed binaries | `{config_dir}/tuneport/bin/` (`yt-dlp`, `ffmpeg`) |
+| Spotify refresh token | `{config_dir}/tuneport/spotify_token.json` (restrictive permissions) |
+| Music output (default) | `{home}/Music/Tuneport/` |
 
-1. Install dependencies:
+## Features and guardrails
 
-   ```bash
-   npm install
-   ```
+### Library and matching
 
-2. Configure `.env` (`NEXTAUTH_URL=http://127.0.0.1:3000`, `REDIS_HOST=localhost`, `REDIS_PORT=6379`)
+- Browse **Liked Songs** (virtual collection `liked_songs`, always first) and playlists, paginated with album art, durations, and explicit markers.
+- Pick a track to search YouTube and see ranked candidates with a **0–100 duration confidence** (relative 10% tolerance) and explicit/clean keyword flags.
+- **Auto-match** suggests the best candidate at or above `confidence_floor` (auto-accepted/preselected) and marks the rest as needs-review. It never queues downloads by itself; every batch goes through the proposal gate below.
+- Match queries are built as `"{primary_artist} {track_name} {match_query_suffix}"`, defaulting to the `autogenerated` suffix.
+- Downloads are audio-only from the best available source, encoded to **320 kbps MP3** (MPEG-1 Layer III / LAME max) with title/artist metadata and the video thumbnail embedded as cover art.
 
-3. Start Redis (example):
+### Downloads, queue, and approvals
 
-   ```bash
-   docker run -d -p 6379:6379 redis:alpine
-   ```
+- Every download enters through one proposal path (`Queue::propose`) and runs in a FIFO executor with `concurrent_downloads` workers; jobs are persisted in SQLite and survive restarts (interrupted active jobs return to queued, completed jobs whose file disappeared are requeued, pending approvals stay pending). Nothing starts until the UI is up.
+- **Human-only approval inbox**: any batch larger than `max_auto_batch`, or any item below `confidence_floor`, lands in `PendingApproval` and can only be approved or rejected from the app's Jobs screen, which shows initiator (human/agent) and proposal note. Both UI and MCP batches face the same gates.
+- **Rate cap**: at most `hourly_download_cap` jobs start per rolling hour; excess jobs remain `Queued` and visibly wait for the rate window — nothing is dropped.
+- **Dedupe and confinement**: duplicate video IDs reuse existing jobs/completed files; filename collisions between different videos get a ` ({video_id})` suffix; destination paths are computed by the executor, confined to `music_dir`, and re-validated. Files are named `"{artists} - {title}.mp3"` (or `"{title}.mp3"` without the artist prefix) using the sanitized filename rules.
+- **Real progress**: 0–100% comes from the downloader's progress callback (throttled whole-percent updates), never fabricated milestones.
+- **Audit log**: every job creation (initiator, note, confidence), gate decision, approval/rejection, start, completion (output path and size), and failure is recorded in SQLite.
+- **Settings**: music folder, confidence floor, auto-queue batch limit, hourly cap, concurrency, match suffix, Spotify client ID/redirect URI + connect/reconnect, managed binary status/updates, and MCP port/endpoint with copy.
 
-4. Start the app:
+### MCP server for agents
 
-   ```bash
-   npm run dev
-   ```
+The MCP server runs inside the app process and listens only on loopback (`127.0.0.1`) using streamable HTTP at `http://127.0.0.1:{mcp_port}/mcp`. **Tuneport must be running** for a client to connect. No auth token is used in v1; the loopback bind and single-user machine are the boundary. Copy the live endpoint from **Settings → MCP**.
 
-5. Open http://127.0.0.1:3000
+OpenCode (`opencode.json`) example — port `43117` is illustrative; use the exact endpoint shown in Settings:
 
-## Scripts
+```json
+{
+  "mcp": {
+    "tuneport": {
+      "type": "remote",
+      "url": "http://127.0.0.1:43117/mcp"
+    }
+  }
+}
+```
 
-- `npm run dev` - Start development server
-- `npm run lint` - Run ESLint
-- `npm run typecheck` - Run TypeScript checks
-- `npm run check` - Run lint + typecheck
-- `npm run format:write` - Format files
-- `npm run test` - Run tests
+Other streamable-HTTP MCP clients can paste the same URL. The server exposes exactly seven tools (`crates/tuneport-mcp`):
+
+| Tool | Access | Purpose |
+| --- | --- | --- |
+| `get_limits` | read-only | Live limits (`music_dir`, batch/floor/cap/concurrency), current queue depth; reflects Settings changes without restart. |
+| `list_collections` | read-only | All Spotify collections across pages, Liked Songs first exactly once. |
+| `list_tracks` | read-only | One page of tracks (`limit` 1..=50, `offset`) for `liked_songs` or a playlist. |
+| `match_track` | read-only | Ranked YouTube candidates with confidence (0..=100) and explicit/clean flags (`limit` 1..=15). |
+| `search_youtube` | read-only | Raw YouTube search results in relevance order, confidence unset (`limit` 1..=15). |
+| `queue_downloads` | **only write path** | Proposes an agent-initiated batch through the same gates as the UI; returns one outcome per item (`queued`, `completed` dedupe, or `pending_approval`). |
+| `job_status` | read-only | Job states/progress by IDs or `all: true`; paths are confined to `music_dir`. |
+
+There is no approve/reject tool: approvals are human-only in the desktop app. The MCP crate receives only a queue facade (`propose`/`list`), so `approve`/`reject` are not reachable from it by construction. Tool descriptions state side effects, limits, and the human-approval rule; errors carry operation context without tokens, secrets, or paths outside `music_dir`.
+
+## Development
+
+### Workspace
+
+```
+crates/tuneport-core   domain: Spotify, YouTube (yt-dlp), matching, filenames, queue/executor, SQLite store, config
+crates/tuneport-mcp    MCP server and tool facade (no UI)
+crates/tuneport-app    Rune desktop UI binary and background service
+```
+
+Dependency direction is one-way: `tuneport-app` → `tuneport-mcp` → `tuneport-core`. `specs/` holds the intent, guardrails, and milestone acceptance criteria; `PARITY.md` maps every charter parity row (P1–P8) to tests plus documented drops.
+
+### Checks and tests
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny --workspace check licenses advisories
+```
+
+Toolchain version and components are pinned in `rust-toolchain.toml`; CI (`.github/workflows/rust.yml`) runs format, clippy, tests on Windows (blocking) plus Linux/macOS, a `cargo-deny` licenses/advisories job, and a manual `workflow_dispatch` ignored-network-test job.
+
+### Network tests (`#[ignore]`)
+
+Default `cargo test --workspace` skips real-network tests. Run them manually before releases/sign-off (Windows PowerShell; prepend Rust's cargo bin if needed):
+
+```powershell
+cargo test -p tuneport-core --test youtube_network -- --ignored --nocapture --test-threads=1
+cargo test -p tuneport-core --test queue_e2e -- --ignored --nocapture --test-threads=1
+cargo test -p tuneport-core --test spotify_real_auth -- --ignored --nocapture
+cargo test -p tuneport-core --test matching_real_library -- --ignored --nocapture
+cargo test -p tuneport-mcp --test real_mcp_session -- --ignored --nocapture
+cargo test -p tuneport-app --test e2e_flow -- --ignored --nocapture
+```
+
+`spotify_real_auth`, `matching_real_library`, and `real_mcp_session` need `TUNEPORT_SPOTIFY_CLIENT_ID` and a saved Spotify token (the first opens a browser for PKCE login); `e2e_flow` and `youtube_network`/`queue_e2e` need network access and auto-install managed binaries into the gitignored `./libs`. Record the results in the PR as required by `specs/08-testing.md`.
+
+### UI scenes and snapshots
+
+Every screen has a deterministic headless scene in `crates/tuneport-app/src/scenes.rs` and a committed snapshot under `crates/tuneport-app/snapshots/`:
+
+```powershell
+cargo run -p tuneport-app -- --list-scenes
+cargo run -p tuneport-app -- --scene library-connected --snap crates/tuneport-app/snapshots/library-connected-1280x800.png --size 1280x800 --scale 1 --settle
+```
+
+Scenes are seeded from real core queue/matching state, not pixel fixtures. `--script crates/tuneport-app/scripts/approve-agent.json` drives a scripted-input interaction against the approval inbox scene.
+
+### Licenses
+
+Tuneport's own source is MIT (`LICENSE`). The UI stack uses Rune (MIT) and its bundled Inter / IBM Plex Mono fonts (SIL OFL 1.1). The `yt-dlp` crate and its mandatory companion `media-seek` are GPL-3.0-only (charter decision 3), so a distributed binary linking them must be GPL-3.0. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for notices and font license texts.

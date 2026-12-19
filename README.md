@@ -79,6 +79,8 @@ cargo deny --workspace check licenses advisories
 
 Network tests are `#[ignore]`d; run `cargo test --workspace -- --ignored` manually (Spotify tests need `TUNEPORT_SPOTIFY_CLIENT_ID` and a saved token; the first auth opens a browser). UI scenes are deterministic headless renders: `cargo run -p tuneport-app -- --list-scenes`; committed snapshots live under `crates/tuneport-app/snapshots/`.
 
+Tag pushes matching `v*` run `.github/workflows/release.yml`: it gates on fmt/clippy/tests/cargo-deny, builds the Windows release binary, and attaches a portable `tuneport-<version>-windows-x64.zip` + SHA-256 checksum to the GitHub Release (unsigned build; SmartScreen may warn).
+
 ## License
 
-Tuneport source is MIT (`LICENSE`). The UI uses Rune (MIT) with bundled Inter / IBM Plex Mono fonts (SIL OFL 1.1). The `yt-dlp` crate and its mandatory companion `media-seek` are GPL-3.0-only, so a distributed binary linking them must be GPL-3.0. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for notices and font license texts.
+Tuneport source is MIT (`LICENSE`). The UI uses Rune (MIT) with bundled Inter / IBM Plex Mono fonts (SIL OFL 1.1). The `yt-dlp` crate and its mandatory companion `media-seek` are GPL-3.0-only, so a distributed binary linking them must be GPL-3.0. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for notices and font license texts, and [`LICENSE-GPL-3.0.txt`](LICENSE-GPL-3.0.txt) for the full GPL-3.0 text.

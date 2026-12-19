@@ -8,11 +8,11 @@ Tuneport is not affiliated with or endorsed by Spotify or YouTube.
   pinned at revision `e6ab1815ffe7519dd0fdaf20ff97bbe2365be718`.
 - **yt-dlp crate** (`yt-dlp`, https://crates.io/crates/yt-dlp) and its
   mandatory companion **media-seek** (https://crates.io/crates/media-seek) —
-  GPL-3.0-only (`specs/00-charter.md`, charter decision 3). Tuneport's own
-  source is MIT (`LICENSE`); a distributed binary that links these crates
-  must be GPL-3.0. The `yt-dlp` and `ffmpeg` executables auto-downloaded at
-  runtime are separate third-party programs governed by their own upstream
-  licenses.
+  GPL-3.0-only, © boul2gom (https://github.com/boul2gom/yt-dlp). Tuneport's
+  own source is MIT (`LICENSE`); a distributed binary that links these crates
+  must be GPL-3.0 (full license text in `LICENSE-GPL-3.0.txt`). The `yt-dlp`
+  and `ffmpeg` executables auto-downloaded at runtime are separate third-party
+  programs governed by their own upstream licenses.
 - **Fonts** — Inter and IBM Plex Mono, SIL Open Font License 1.1, bundled
   through Rune's `rune-text-fonts` crate (crate code MIT); notices below.
 

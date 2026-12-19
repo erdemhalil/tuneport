@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Windows release
+    runs-on: windows-latest
+    env:
+      CARGO_BUILD_JOBS: 2
+      TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Install pinned Rust toolchain
+        # Reads rust-toolchain.toml (channel 1.100.1 + rustfmt/clippy).
+        run: rustup toolchain install
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Deny licenses and advisories
+        run: cargo deny --workspace check licenses advisories
+
+      - name: Build release binary
+        run: cargo build --release -p tuneport-app --locked
+
+      - name: Package portable zip and checksum
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:TAG_NAME
+          if ([string]::IsNullOrWhiteSpace($tag)) { throw 'TAG_NAME is empty' }
+          if (-not $tag.StartsWith('v')) { throw "Release tag must start with 'v': $tag" }
+          $version = $tag.Substring(1)
+          $pkg = "tuneport-$version-windows-x64"
+          $pkgDir = Join-Path 'dist' $pkg
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+          Copy-Item 'target/release/tuneport-app.exe' (Join-Path $pkgDir 'tuneport-app.exe')
+          foreach ($file in @('README.md', 'LICENSE', 'LICENSE-GPL-3.0.txt', 'THIRD_PARTY_NOTICES.md')) {
+            Copy-Item $file (Join-Path $pkgDir $file)
+          }
+          $offerTemplate = @'
+          Tuneport __TAG__ — Windows x64 portable build
+
+          This binary links the yt-dlp crate and its companion crate media-seek, both licensed GPL-3.0-only.
+          The combined binary is distributed under the GNU General Public License v3.0 (see LICENSE-GPL-3.0.txt).
+          Corresponding source for this release: https://github.com/__REPO__/tree/__TAG__
+          GitHub also attaches the source archive to this release.
+          Tuneport's own source is MIT (see LICENSE); bundled fonts and other components are described in THIRD_PARTY_NOTICES.md.
+
+          The yt-dlp and ffmpeg executables are not bundled; Tuneport downloads them at runtime as separate third-party programs.
+          This build is unsigned, so Windows SmartScreen may warn on first launch.
+          '@
+          $offer = $offerTemplate.Replace('__TAG__', $tag).Replace('__REPO__', $env:GITHUB_REPOSITORY)
+          Set-Content -Path (Join-Path $pkgDir 'SOURCE_OFFER.txt') -Value $offer -Encoding utf8
+          $zip = "dist/$pkg.zip"
+          Compress-Archive -Path "$pkgDir/*" -DestinationPath $zip -Force
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "$zip.sha256" -Value "$hash  $pkg.zip" -Encoding ascii
+          "PKG_NAME=$pkg" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: tuneport-windows-x64
+          path: dist/*.zip*
+          retention-days: 14
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:TAG_NAME
+          $pkg = $env:PKG_NAME
+          $notesTemplate = @'
+          ## Tuneport __TAG__ — Windows x64 (portable)
+
+          Download and unzip `__PKG__.zip`, then run `tuneport-app.exe`. This build is unsigned, so Windows SmartScreen may warn on first launch. Verify the download with `__PKG__.zip.sha256`.
+
+          The managed yt-dlp/ffmpeg binaries are downloaded on first use and are not bundled.
+
+          ### License
+
+          This binary links the yt-dlp crate and media-seek (GPL-3.0-only), so the combined binary is distributed under GPL-3.0; see `LICENSE-GPL-3.0.txt` and `THIRD_PARTY_NOTICES.md`. Corresponding source: https://github.com/__REPO__/tree/__TAG__ (source archives are attached automatically by GitHub).
+          '@
+          $notes = $notesTemplate.Replace('__TAG__', $tag).Replace('__PKG__', $pkg).Replace('__REPO__', $env:GITHUB_REPOSITORY)
+          Set-Content -Path 'release-notes.md' -Value $notes -Encoding utf8
+          gh release create $tag "dist/$pkg.zip" "dist/$pkg.zip.sha256" --repo $env:GITHUB_REPOSITORY --title "Tuneport $tag" --notes-file release-notes.md --verify-tag

@@ -8,8 +8,10 @@ on:
       - 'rust-toolchain.toml'
       - 'deny.toml'
       - '.github/workflows/rust.yml'
+      - '.github/workflows/release.yml'
   push:
     branches:
+      - main
       - rust-rewrite
     paths:
       - 'crates/**'
@@ -17,6 +19,7 @@ on:
       - 'rust-toolchain.toml'
       - 'deny.toml'
       - '.github/workflows/rust.yml'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:

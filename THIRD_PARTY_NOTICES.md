@@ -109,7 +109,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## IBM Plex Mono — SIL Open Font License 1.1
 
-Copyright В© 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 

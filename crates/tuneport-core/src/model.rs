@@ -275,6 +275,14 @@ pub struct DownloadJob {
     /// separators. Callers never supply this.
     pub filename: String,
     pub requested_by: Initiator,
+    /// Proposal note supplied to [`crate::Queue::propose`]; surfaced in the
+    /// UI approval inbox alongside the initiator (`specs/07-ui.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Approval gate reason while the job is `PendingApproval`; cleared when
+    /// the job leaves `PendingApproval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_reason: Option<ApprovalReason>,
     #[serde(flatten)]
     pub state: JobState,
     /// Always `0` unless the state is [`JobState::Active`].
@@ -327,6 +335,8 @@ mod tests {
             use_artist_in_filename: true,
             filename: "Artist - Song.mp3".to_owned(),
             requested_by: Initiator::Agent,
+            note: None,
+            approval_reason: None,
             state: JobState::Completed {
                 output_path: "/music/Artist - Song.mp3".to_owned(),
             },
@@ -340,8 +350,60 @@ mod tests {
         assert_eq!(value["output_path"], "/music/Artist - Song.mp3");
         assert_eq!(value["requested_by"], "agent");
         assert!(value.get("reason").is_none());
+        assert!(value.get("note").is_none());
+        assert!(value.get("approval_reason").is_none());
 
         let round_trip: DownloadJob = serde_json::from_value(value).expect("deserialize job");
+        assert_eq!(round_trip, job);
+
+        // Older JSON without the additive approval fields still deserializes.
+        let legacy = serde_json::json!({
+            "id": "job-1",
+            "video_id": "jNQXAC9IVRw",
+            "track_name": "Song",
+            "artist_name": "Artist",
+            "all_artists": ["Artist"],
+            "use_artist_in_filename": true,
+            "filename": "Artist - Song.mp3",
+            "requested_by": "agent",
+            "state": "queued",
+            "progress": 0,
+            "created_at": "2026-12-19T00:00:00.000Z",
+            "updated_at": "2026-12-19T00:00:01.000Z"
+        });
+        let legacy_job: DownloadJob =
+            serde_json::from_value(legacy).expect("legacy job JSON deserializes");
+        assert_eq!(legacy_job.note, None);
+        assert_eq!(legacy_job.approval_reason, None);
+    }
+
+    #[test]
+    fn download_job_json_includes_note_and_approval_reason_when_present() {
+        let job = DownloadJob {
+            id: "job-2".to_owned(),
+            video_id: "jNQXAC9IVRw".to_owned(),
+            track_name: "Song".to_owned(),
+            artist_name: "Artist".to_owned(),
+            all_artists: vec!["Artist".to_owned()],
+            use_artist_in_filename: true,
+            filename: "Artist - Song.mp3".to_owned(),
+            requested_by: Initiator::Agent,
+            note: Some("agent picked this".to_owned()),
+            approval_reason: Some(ApprovalReason::ConfidenceBelowFloor),
+            state: JobState::PendingApproval,
+            progress: 0,
+            created_at: "2026-12-19T00:00:00.000Z".to_owned(),
+            updated_at: "2026-12-19T00:00:01.000Z".to_owned(),
+        };
+
+        let value = serde_json::to_value(&job).expect("serialize pending job");
+        assert_eq!(value["state"], "pending_approval");
+        assert_eq!(value["requested_by"], "agent");
+        assert_eq!(value["note"], "agent picked this");
+        assert_eq!(value["approval_reason"], "confidence_below_floor");
+
+        let round_trip: DownloadJob =
+            serde_json::from_value(value).expect("deserialize pending job");
         assert_eq!(round_trip, job);
     }
 

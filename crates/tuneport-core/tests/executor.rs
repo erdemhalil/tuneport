@@ -1249,3 +1249,306 @@ fn start_without_tokio_runtime_returns_error_instead_of_panicking() {
     assert!(matches!(executor.start(), Err(Error::ExecutorNoRuntime)));
     assert!(state.lock().expect("state").starts.is_empty());
 }
+
+#[tokio::test]
+async fn reconfigure_music_dir_uses_current_config_for_each_dispatched_job() {
+    let harness = Harness::new();
+    let queue = harness.queue();
+    let first_id = queued_id(
+        &queue
+            .propose(
+                vec![high("moveVid0001", "First", "Artist")],
+                Initiator::Human,
+                None,
+            )
+            .expect("propose first")[0],
+    );
+    let (first_fake, first_state) = FakeDownloader::new(FakeMode::Basic { progress: vec![] });
+    let executor = make_executor(queue.clone(), &first_fake);
+    executor.run_until_idle().await.expect("run first");
+    let first = job_by_id(&queue, &first_id);
+    let first_expected = harness.music_dir.join(&first.filename);
+    assert_eq!(
+        first.state,
+        JobState::Completed {
+            output_path: first_expected.to_string_lossy().into_owned()
+        }
+    );
+    assert_eq!(
+        first_state.lock().expect("state").dests,
+        vec![first_expected.clone()]
+    );
+    assert!(first_expected.is_file());
+
+    let new_music_dir = harness
+        .music_dir
+        .parent()
+        .expect("temp root")
+        .join("relocated-music");
+    queue
+        .reconfigure(QueueConfig {
+            music_dir: new_music_dir.clone(),
+            ..queue.config()
+        })
+        .expect("reconfigure music dir");
+    let second_id = queued_id(
+        &queue
+            .propose(
+                vec![high("moveVid0002", "Second", "Artist")],
+                Initiator::Human,
+                None,
+            )
+            .expect("propose second")[0],
+    );
+    let (second_fake, second_state) = FakeDownloader::new(FakeMode::Basic { progress: vec![] });
+    let executor = make_executor(queue.clone(), &second_fake);
+    executor.run_until_idle().await.expect("run second");
+
+    let second = job_by_id(&queue, &second_id);
+    let second_expected = new_music_dir.join(&second.filename);
+    assert_eq!(
+        second.state,
+        JobState::Completed {
+            output_path: second_expected.to_string_lossy().into_owned()
+        }
+    );
+    let second_dests = second_state.lock().expect("state").dests.clone();
+    assert_eq!(second_dests, vec![second_expected.clone()]);
+    assert!(second_expected.is_file());
+    assert!(
+        !harness.music_dir.join(&second.filename).exists(),
+        "job dispatched after reconfigure must not land in the old music dir"
+    );
+    // The already-completed job is untouched by the config change.
+    assert_eq!(job_by_id(&queue, &first_id).state, first.state);
+    assert!(first_expected.is_file());
+}
+
+#[tokio::test]
+async fn reconfigure_rate_cap_applies_without_restart() {
+    let harness = Harness::new();
+    let queue = harness.queue_with_config(|config| {
+        config.hourly_download_cap = 1;
+    });
+    let ids: Vec<_> = queue
+        .propose(
+            vec![
+                high("rateConf001", "One", "Artist"),
+                high("rateConf002", "Two", "Artist"),
+            ],
+            Initiator::Human,
+            None,
+        )
+        .expect("propose")
+        .iter()
+        .map(queued_id)
+        .collect();
+    let (fake, state) = FakeDownloader::new(FakeMode::Basic { progress: vec![] });
+    let executor = make_executor(queue.clone(), &fake);
+    executor.run_until_idle().await.expect("first run");
+    assert_eq!(state.lock().expect("state").starts.len(), 1);
+    assert!(matches!(
+        job_by_id(&queue, &ids[0]).state,
+        JobState::Completed { .. }
+    ));
+    assert_eq!(job_by_id(&queue, &ids[1]).state, JobState::Queued);
+    let status = executor.status().expect("status");
+    assert_eq!(status.hourly_download_cap, 1);
+    assert!(status.rate_limited);
+    assert_eq!(status.waiting_job_ids, vec![ids[1].clone()]);
+
+    // Raising the cap immediately unblocks the waiting job without restart.
+    queue
+        .reconfigure(QueueConfig {
+            hourly_download_cap: 2,
+            ..queue.config()
+        })
+        .expect("raise cap");
+    let status = executor.status().expect("status after raise");
+    assert_eq!(status.hourly_download_cap, 2);
+    assert!(!status.rate_limited);
+    assert!(status.waiting_job_ids.is_empty());
+    executor.run_until_idle().await.expect("second run");
+    assert_eq!(state.lock().expect("state").starts.len(), 2);
+    assert!(matches!(
+        job_by_id(&queue, &ids[1]).state,
+        JobState::Completed { .. }
+    ));
+
+    // Lowering the cap below the rolling-hour starts immediately holds new
+    // work in Queued with visible rate-limited status.
+    let third_id = queued_id(
+        &queue
+            .propose(
+                vec![high("rateConf003", "Three", "Artist")],
+                Initiator::Human,
+                None,
+            )
+            .expect("propose third")[0],
+    );
+    queue
+        .reconfigure(QueueConfig {
+            hourly_download_cap: 1,
+            ..queue.config()
+        })
+        .expect("lower cap");
+    executor.run_until_idle().await.expect("capped run");
+    assert_eq!(state.lock().expect("state").starts.len(), 2);
+    assert_eq!(job_by_id(&queue, &third_id).state, JobState::Queued);
+    let status = executor.status().expect("status after lower");
+    assert_eq!(status.hourly_download_cap, 1);
+    assert_eq!(status.starts_in_window, 2);
+    assert!(status.rate_limited);
+    assert_eq!(status.waiting_job_ids, vec![third_id]);
+}
+
+#[tokio::test]
+async fn reconfigure_concurrency_increase_wakes_executor_for_more_parallelism() {
+    let harness = Harness::new();
+    let queue = harness.queue_with_config(|config| {
+        config.concurrent_downloads = 1;
+    });
+    let ids: Vec<_> = queue
+        .propose(
+            vec![
+                high("concLive001", "One", "Artist"),
+                high("concLive002", "Two", "Artist"),
+            ],
+            Initiator::Human,
+            None,
+        )
+        .expect("propose")
+        .iter()
+        .map(queued_id)
+        .collect();
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let (fake, state) = FakeDownloader::new(FakeMode::Barrier { barrier });
+    let executor = Arc::new(make_executor(queue.clone(), &fake));
+    let handle = executor.start().expect("start background executor");
+
+    wait_until(
+        || state.lock().expect("state").starts.len() == 1,
+        Duration::from_secs(2),
+        "first job blocked at the barrier",
+    )
+    .await;
+    assert!(matches!(job_by_id(&queue, &ids[0]).state, JobState::Active));
+    assert_eq!(job_by_id(&queue, &ids[1]).state, JobState::Queued);
+
+    queue
+        .reconfigure(QueueConfig {
+            concurrent_downloads: 2,
+            ..queue.config()
+        })
+        .expect("raise concurrency");
+    wait_until(
+        || {
+            queue
+                .list(JobFilter::State(JobStateKind::Completed))
+                .expect("list completed")
+                .len()
+                == 2
+        },
+        Duration::from_secs(5),
+        "both jobs complete after raising concurrency",
+    )
+    .await;
+
+    {
+        let state = state.lock().expect("state");
+        assert_eq!(state.starts.len(), 2);
+        assert_eq!(state.max_in_flight, 2);
+        assert_eq!(state.in_flight, 0);
+    }
+
+    executor.shutdown();
+    tokio::time::timeout(Duration::from_secs(2), handle)
+        .await
+        .expect("background loop did not stop")
+        .expect("join background loop");
+    for id in &ids {
+        assert!(matches!(
+            job_by_id(&queue, id).state,
+            JobState::Completed { .. }
+        ));
+    }
+}
+
+#[tokio::test]
+async fn reconfigure_lowering_concurrency_does_not_cancel_running_jobs() {
+    let harness = Harness::new();
+    let queue = harness.queue_with_config(|config| {
+        config.concurrent_downloads = 2;
+    });
+    let ids: Vec<_> = queue
+        .propose(
+            vec![
+                high("concDrop001", "One", "Artist"),
+                high("concDrop002", "Two", "Artist"),
+                high("concDrop003", "Three", "Artist"),
+            ],
+            Initiator::Human,
+            None,
+        )
+        .expect("propose")
+        .iter()
+        .map(queued_id)
+        .collect();
+    let (fake, state) = FakeDownloader::new(FakeMode::BlockForever);
+    let executor = Arc::new(make_executor(queue.clone(), &fake));
+    let handle = executor.start().expect("start background executor");
+
+    wait_until(
+        || state.lock().expect("state").starts.len() == 2,
+        Duration::from_secs(2),
+        "two jobs active before lowering concurrency",
+    )
+    .await;
+    queue
+        .reconfigure(QueueConfig {
+            concurrent_downloads: 1,
+            ..queue.config()
+        })
+        .expect("lower concurrency");
+    tokio::time::sleep(Duration::from_millis(80)).await;
+
+    assert_eq!(
+        state.lock().expect("state").starts.len(),
+        2,
+        "no new job starts while active count exceeds the lowered limit"
+    );
+    let active = queue
+        .list(JobFilter::State(JobStateKind::Active))
+        .expect("list active");
+    assert_eq!(active.len(), 2, "running jobs are not cancelled");
+    assert!(
+        ids[..2]
+            .iter()
+            .all(|id| active.iter().any(|job| &job.id == id))
+    );
+    assert_eq!(job_by_id(&queue, &ids[2]).state, JobState::Queued);
+
+    executor.shutdown();
+    tokio::time::timeout(Duration::from_secs(2), handle)
+        .await
+        .expect("background loop did not stop")
+        .expect("join background loop");
+    drop(executor);
+    drop(queue);
+
+    // Active rows survive shutdown for startup recovery as usual.
+    let recovered = harness.queue();
+    assert!(
+        recovered
+            .list(JobFilter::State(JobStateKind::Active))
+            .expect("list active after recovery")
+            .is_empty()
+    );
+    assert_eq!(
+        recovered
+            .list(JobFilter::State(JobStateKind::Queued))
+            .expect("list queued after recovery")
+            .len(),
+        3
+    );
+}

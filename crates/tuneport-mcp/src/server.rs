@@ -672,6 +672,8 @@ mod tests {
             use_artist_in_filename: true,
             filename: filename.clone(),
             requested_by: Initiator::Agent,
+            note: None,
+            approval_reason: None,
             state: JobState::Completed {
                 output_path: r"C:\Users\private\old-music\Artist - Song.mp3".to_owned(),
             },

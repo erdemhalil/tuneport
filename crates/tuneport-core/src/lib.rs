@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod config;
 mod error;
 pub mod executor;
 mod filename;
@@ -17,6 +18,7 @@ pub mod spotify;
 pub mod store;
 pub mod youtube;
 
+pub use config::Config;
 pub use error::{Error, Result};
 pub use executor::{Downloader, Executor, ExecutorStatus, ProgressCallback, ProgressEvent};
 pub use filename::{build_mp3_filename, extract_featured_artists, sanitize_track_filename};
@@ -37,3 +39,4 @@ pub use queue::{
     confine_destination, destination_for_job,
 };
 pub use store::Store;
+pub use youtube::BinaryStatus;

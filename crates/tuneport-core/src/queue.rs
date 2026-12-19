@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use rusqlite::Connection;
 use serde_json::json;
@@ -34,6 +34,14 @@ pub const DEFAULT_CONCURRENT_DOWNLOADS: usize = 2;
 /// that escapes `music_dir` (`specs/05-queue.md`, gate 1).
 pub const CONFINEMENT_FAILURE_REASON: &str = "confinement";
 
+/// Default music directory (`{home_dir}/Music/Tuneport`), shared by
+/// [`QueueConfig::default`] and [`crate::Config::default`].
+pub(crate) fn default_music_dir() -> PathBuf {
+    dirs::home_dir()
+        .map(|home| home.join("Music").join("Tuneport"))
+        .unwrap_or_else(|| PathBuf::from("Music").join("Tuneport"))
+}
+
 /// Queue settings (`specs/01-architecture.md` config keys, queue subset).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueueConfig {
@@ -53,15 +61,48 @@ impl QueueConfig {
             ..Self::default()
         }
     }
+
+    /// Rejects values that would make the queue or executor ill-defined:
+    /// an empty `music_dir`, `confidence_floor > 100`, or zero
+    /// `max_auto_batch`/`hourly_download_cap`/`concurrent_downloads`.
+    pub fn validate(&self) -> Result<()> {
+        let invalid =
+            |field: &'static str, detail: String| Error::InvalidQueueConfig { field, detail };
+        if self.music_dir.as_os_str().is_empty() {
+            return Err(invalid(
+                "music_dir",
+                "music directory must not be empty".to_owned(),
+            ));
+        }
+        if self.confidence_floor > 100 {
+            return Err(invalid(
+                "confidence_floor",
+                format!("must be in 0..=100 (got {})", self.confidence_floor),
+            ));
+        }
+        if self.max_auto_batch == 0 {
+            return Err(invalid("max_auto_batch", "must be at least 1".to_owned()));
+        }
+        if self.hourly_download_cap == 0 {
+            return Err(invalid(
+                "hourly_download_cap",
+                "must be at least 1".to_owned(),
+            ));
+        }
+        if self.concurrent_downloads == 0 {
+            return Err(invalid(
+                "concurrent_downloads",
+                "must be at least 1".to_owned(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 impl Default for QueueConfig {
     fn default() -> Self {
-        let music_dir = dirs::home_dir()
-            .map(|home| home.join("Music").join("Tuneport"))
-            .unwrap_or_else(|| PathBuf::from("Music").join("Tuneport"));
         Self {
-            music_dir,
+            music_dir: default_music_dir(),
             confidence_floor: DEFAULT_CONFIDENCE_FLOOR,
             max_auto_batch: DEFAULT_MAX_AUTO_BATCH,
             hourly_download_cap: DEFAULT_HOURLY_DOWNLOAD_CAP,
@@ -72,10 +113,11 @@ impl Default for QueueConfig {
 
 struct QueueInner {
     store: Store,
-    config: QueueConfig,
+    config: RwLock<QueueConfig>,
     /// Wakes the executor loop when new `Queued` work becomes available
-    /// (proposals accepted as `Queued`, human approvals). Never carries data;
-    /// the executor always re-reads the store.
+    /// (proposals accepted as `Queued`, human approvals) or when
+    /// [`Queue::reconfigure`] changes dispatch limits. Never carries data;
+    /// the executor always re-reads the store and current config.
     work_notify: tokio::sync::Notify,
 }
 
@@ -118,10 +160,11 @@ impl Queue {
     /// jobs whose file vanished return to `Queued`; `PendingApproval`
     /// survives). Nothing is auto-started.
     pub fn open(store: Store, config: QueueConfig) -> Result<Self> {
+        config.validate()?;
         let queue = Self {
             inner: Arc::new(QueueInner {
                 store,
-                config,
+                config: RwLock::new(config),
                 work_notify: tokio::sync::Notify::new(),
             }),
         };
@@ -129,10 +172,46 @@ impl Queue {
         Ok(queue)
     }
 
-    /// Returns the configured queue/executor settings (including the
-    /// confinement root, concurrency, and rolling-hour rate cap).
-    pub fn config(&self) -> &QueueConfig {
-        &self.inner.config
+    /// Returns a snapshot of the current queue/executor settings (including
+    /// the confinement root, concurrency, and rolling-hour rate cap).
+    pub fn config(&self) -> QueueConfig {
+        self.inner.config()
+    }
+
+    /// Applies new queue/executor settings without restarting the queue,
+    /// the executor, or the shared [`QueueFacade`].
+    ///
+    /// Subsequent [`Queue::propose`] calls immediately use the new
+    /// `music_dir`, `confidence_floor`, and `max_auto_batch` for confinement,
+    /// dedupe/filename planning, and the floor/batch gates. The executor
+    /// reads the new `hourly_download_cap`, `concurrent_downloads`, and
+    /// `music_dir` on its next dispatch check (and is woken immediately).
+    /// Existing jobs keep their state, filename, and note; `Queued` jobs use
+    /// the new `music_dir` when claimed, in-flight downloads are neither
+    /// cancelled nor moved if `concurrent_downloads` drops below the current
+    /// in-flight count (no new jobs start until in-flight falls below the
+    /// new limit), and the rolling-hour start cap is evaluated against the
+    /// new `hourly_download_cap` on the next check. Audit rows and the
+    /// state machine are unchanged.
+    ///
+    /// Invalid values (empty `music_dir`, `confidence_floor > 100`, zero
+    /// batch/cap/concurrency) are rejected without changing the active
+    /// config. On Settings save the app should call `config.save().await?`,
+    /// `queue.reconfigure(config.to_queue_config())?`, and update the MCP
+    /// `LiveConfig` snapshot.
+    pub fn reconfigure(&self, config: QueueConfig) -> Result<()> {
+        config.validate()?;
+        {
+            let mut guard = self
+                .inner
+                .config
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *guard = config;
+        }
+        self.inner.work_notify.notify_one();
+        tracing::info!("queue configuration updated");
+        Ok(())
     }
 
     /// Executor wakeup handle: notified when new `Queued` work arrives.
@@ -169,6 +248,7 @@ impl Queue {
             let mut job = stored.job;
             job.state = next;
             job.progress = 0;
+            job.approval_reason = None;
             job.updated_at = now.clone();
             update_job(tx, &job, None)?;
             insert_audit(
@@ -201,6 +281,7 @@ impl Queue {
             let mut job = stored.job;
             job.state = next;
             job.progress = 0;
+            job.approval_reason = None;
             job.updated_at = now.clone();
             update_job(tx, &job, None)?;
             insert_audit(
@@ -229,6 +310,7 @@ impl Queue {
             let mut job = stored.job;
             job.state = next;
             job.progress = 0;
+            job.approval_reason = None;
             job.updated_at = now.clone();
             update_job(tx, &job, None)?;
             insert_audit(
@@ -256,6 +338,7 @@ impl Queue {
             let mut job = stored.job;
             job.state = next;
             job.progress = 0;
+            job.approval_reason = None;
             job.updated_at = now.clone();
             update_job(tx, &job, None)?;
             insert_audit(
@@ -285,6 +368,7 @@ impl Queue {
             let mut job = stored.job;
             job.state = next;
             job.progress = 0;
+            job.approval_reason = None;
             job.updated_at = now.clone();
             update_job(tx, &job, None)?;
             insert_audit(
@@ -348,6 +432,7 @@ impl Queue {
                 let mut job = stored.job;
                 job.state = JobState::Queued;
                 job.progress = 0;
+                job.approval_reason = None;
                 job.updated_at = now.clone();
                 update_job(tx, &job, None)?;
                 insert_audit(
@@ -405,6 +490,13 @@ impl QueueFacade {
 }
 
 impl QueueInner {
+    fn config(&self) -> QueueConfig {
+        self.config
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
     fn propose(
         &self,
         items: Vec<ProposedItem>,
@@ -415,10 +507,12 @@ impl QueueInner {
             return Ok(Vec::new());
         }
 
-        let config = &self.config;
+        // Snapshot the live config once so every gate in this batch sees the
+        // same settings even if `reconfigure` runs concurrently.
+        let config = self.config();
         let batch_size = items.len();
         let batch_over_limit = batch_size > config.max_auto_batch;
-        let note = note.as_deref();
+        let note_text = note.as_deref();
 
         let outcomes = self.store.with_tx(|tx| {
             let mut reserved = collect_reserved_names(tx, &config.music_dir)?;
@@ -455,7 +549,7 @@ impl QueueInner {
                             "hit": true,
                             "video_id": &item.video_id,
                             "existing_state": JobStateKind::from(&existing.job.state).as_str(),
-                            "note": note,
+                            "note": note_text,
                             "confidence": item.confidence,
                         }),
                     )?;
@@ -516,6 +610,8 @@ impl QueueInner {
                     use_artist_in_filename: item.use_artist_in_filename,
                     filename: filename.clone(),
                     requested_by: initiator,
+                    note: note.clone(),
+                    approval_reason: pending_reason,
                     state,
                     progress: 0,
                     created_at: now.clone(),
@@ -538,7 +634,7 @@ impl QueueInner {
                         "use_artist_in_filename": job.use_artist_in_filename,
                         "filename": &job.filename,
                         "initiator": initiator.as_str(),
-                        "note": note,
+                        "note": note_text,
                         "confidence": item.confidence,
                         "batch_size": batch_size,
                     }),

@@ -48,6 +48,13 @@ semantics. The executor consumes `Queued` jobs FIFO with
 (default 2) parallel downloads. There is no other executor path; anything
 that downloads bypassing `propose` is a spec violation.
 
+`DownloadJob` also surfaces `note: Option<String>` (the proposal note) and
+`approval_reason: Option<ApprovalReason>` (the persisted `PendingApproval`
+reason) so the UI approval inbox can show initiator + note
+(`07-ui.md`). `note` is stored in `jobs.note` (migration 2) and preserved
+across all states; `approval_reason` is cleared when the job leaves
+`PendingApproval`. Audit rows and guardrail semantics are unchanged.
+
 ## Gates (in order, all hard requirements with tests)
 
 1. **Confinement.** Destination = `music_dir` joined with the P3 filename.

@@ -180,9 +180,11 @@ fn migrations_wal_schema_version_and_reopen_are_idempotent() {
         .expect("query schema_version")
         .map(|row| row.expect("row"))
         .collect();
-    assert_eq!(versions.len(), 1);
+    assert_eq!(versions.len(), 2);
     assert_eq!(versions[0].0, 1);
     assert_rfc3339_utc(&versions[0].1);
+    assert_eq!(versions[1].0, 2);
+    assert_rfc3339_utc(&versions[1].1);
 
     let tables: Vec<String> = conn
         .prepare(
@@ -205,7 +207,7 @@ fn migrations_wal_schema_version_and_reopen_are_idempotent() {
         .query_row("SELECT COUNT(*) FROM schema_version", [], |row| row.get(0))
         .expect("count schema_version");
     assert_eq!(
-        count, 1,
+        count, 2,
         "migrations must not make schema_version non-idempotent"
     );
 }
@@ -1993,4 +1995,646 @@ fn store_default_location_is_under_config_dir_tuneport() {
     if let Some(config_dir) = dirs::config_dir() {
         assert!(path.starts_with(config_dir));
     }
+}
+
+#[test]
+fn migration_v1_to_v2_adds_note_column_and_preserves_jobs_and_audit() {
+    let harness = Harness::new();
+    let db_parent = harness.db_path.parent().expect("db parent");
+    fs::create_dir_all(db_parent).expect("create config dir");
+
+    // Simulate a database created by the previous binary at schema version 1.
+    let conn = Connection::open(&harness.db_path).expect("raw v1 connection");
+    conn.execute_batch(
+        "CREATE TABLE schema_version (
+            version INTEGER PRIMARY KEY NOT NULL,
+            applied_at TEXT NOT NULL
+        );",
+    )
+    .expect("create schema_version table");
+    conn.execute_batch(include_str!("../migrations/0001_init.sql"))
+        .expect("apply v1 schema");
+    conn.execute(
+        "INSERT INTO schema_version (version, applied_at) VALUES (1, ?1)",
+        ["2026-12-18T00:00:00.000Z"],
+    )
+    .expect("record v1");
+    conn.execute(
+        "INSERT INTO jobs (
+            id, video_id, track_name, artist_name, all_artists, use_artist_in_filename,
+            filename, requested_by, state, output_path, reason, progress, created_at, updated_at
+        ) VALUES (
+            'v1-pending', 'v1PendVid01', 'Old Pending', 'Artist', '[\"Artist\"]', 1,
+            'Artist - Old Pending.mp3', 'agent', 'pending_approval', NULL,
+            'confidence_below_floor', 0, ?1, ?1
+        )",
+        ["2026-12-18T00:00:00.000Z"],
+    )
+    .expect("insert v1 pending job");
+    conn.execute(
+        "INSERT INTO jobs (
+            id, video_id, track_name, artist_name, all_artists, use_artist_in_filename,
+            filename, requested_by, state, output_path, reason, progress, created_at, updated_at
+        ) VALUES (
+            'v1-queued', 'v1QueuedVid1', 'Old Queued', 'Artist', '[\"Artist\"]', 1,
+            'Artist - Old Queued.mp3', 'human', 'queued', NULL, NULL, 0, ?1, ?1
+        )",
+        ["2026-12-18T00:00:00.000Z"],
+    )
+    .expect("insert v1 queued job");
+    conn.execute(
+        "INSERT INTO audit (ts, actor, action, job_id, detail)
+         VALUES (?1, 'agent', 'created', 'v1-pending', '{\"note\":\"legacy note\"}')",
+        ["2026-12-18T00:00:00.000Z"],
+    )
+    .expect("insert v1 audit row");
+    drop(conn);
+
+    // Opening the store applies migration 2 without touching existing rows.
+    let store = Store::open(&harness.db_path).expect("open migrates v1 -> v2");
+    drop(store);
+
+    let conn = Connection::open(&harness.db_path).expect("verify connection");
+    let versions: Vec<i64> = conn
+        .prepare("SELECT version FROM schema_version ORDER BY version")
+        .expect("prepare versions")
+        .query_map([], |row| row.get(0))
+        .expect("query versions")
+        .map(|row| row.expect("version row"))
+        .collect();
+    assert_eq!(versions, vec![1, 2]);
+    let columns: Vec<String> = conn
+        .prepare("PRAGMA table_info(jobs)")
+        .expect("prepare table_info")
+        .query_map([], |row| row.get::<_, String>(1))
+        .expect("query columns")
+        .map(|row| row.expect("column row"))
+        .collect();
+    assert!(columns.iter().any(|column| column == "note"), "{columns:?}");
+    let stored_note: Option<String> = conn
+        .query_row("SELECT note FROM jobs WHERE id = 'v1-pending'", [], |row| {
+            row.get(0)
+        })
+        .expect("read migrated note");
+    assert_eq!(stored_note, None);
+    drop(conn);
+
+    let queue = harness.queue();
+    let jobs = queue.list(JobFilter::All).expect("list migrated jobs");
+    assert_eq!(jobs.len(), 2);
+    let pending = jobs
+        .iter()
+        .find(|job| job.id == "v1-pending")
+        .expect("v1 pending preserved");
+    assert_eq!(pending.state, JobState::PendingApproval);
+    assert_eq!(pending.note, None);
+    assert_eq!(
+        pending.approval_reason,
+        Some(ApprovalReason::ConfidenceBelowFloor)
+    );
+    let queued = jobs
+        .iter()
+        .find(|job| job.id == "v1-queued")
+        .expect("v1 queued preserved");
+    assert_eq!(queued.state, JobState::Queued);
+    assert_eq!(queued.note, None);
+    assert_eq!(queued.approval_reason, None);
+
+    let rows = audit_rows(&harness.db_path);
+    assert!(rows.iter().any(|row| {
+        row.job_id.as_deref() == Some("v1-pending")
+            && row.action == "created"
+            && row.detail["note"] == "legacy note"
+    }));
+
+    // The migrated DB accepts new note-bearing proposals and clears
+    // approval_reason once the job leaves PendingApproval.
+    let outcomes = queue
+        .propose(
+            vec![item("v2NoteVid01", "New", "Artist", Some(10))],
+            Initiator::Agent,
+            Some("post-migration note".to_owned()),
+        )
+        .expect("propose after migration");
+    let new_id = match &outcomes[0] {
+        ProposalOutcome::PendingApproval { job_id, reason } => {
+            assert_eq!(*reason, ApprovalReason::ConfidenceBelowFloor);
+            job_id.clone()
+        }
+        other => panic!("expected pending, got {other:?}"),
+    };
+    let new_job = queue
+        .list(JobFilter::Id(new_id.clone()))
+        .expect("list new job")
+        .pop()
+        .expect("new job");
+    assert_eq!(new_job.note.as_deref(), Some("post-migration note"));
+    assert_eq!(
+        new_job.approval_reason,
+        Some(ApprovalReason::ConfidenceBelowFloor)
+    );
+    queue.approve(&new_id).expect("approve after migration");
+    let approved = queue
+        .list(JobFilter::Id(new_id))
+        .expect("list approved")
+        .pop()
+        .expect("approved");
+    assert_eq!(approved.state, JobState::Queued);
+    assert_eq!(approved.note.as_deref(), Some("post-migration note"));
+    assert_eq!(approved.approval_reason, None);
+}
+
+#[test]
+fn note_and_approval_reason_persist_list_and_clear_across_transitions() {
+    let harness = Harness::new();
+    let queue = harness.queue();
+
+    // Agent-initiated low-confidence proposal keeps its note and reason.
+    let agent_outcomes = queue
+        .propose(
+            vec![item("noteAgent001", "Agent Low", "Artist", Some(10))],
+            Initiator::Agent,
+            Some("agent approval note".to_owned()),
+        )
+        .expect("agent propose");
+    let agent_id = match &agent_outcomes[0] {
+        ProposalOutcome::PendingApproval { job_id, reason } => {
+            assert_eq!(*reason, ApprovalReason::ConfidenceBelowFloor);
+            job_id.clone()
+        }
+        other => panic!("expected pending approval, got {other:?}"),
+    };
+    let agent_job = queue
+        .list(JobFilter::Id(agent_id.clone()))
+        .expect("list agent job")
+        .pop()
+        .expect("agent job");
+    assert_eq!(agent_job.requested_by, Initiator::Agent);
+    assert_eq!(agent_job.note.as_deref(), Some("agent approval note"));
+    assert_eq!(
+        agent_job.approval_reason,
+        Some(ApprovalReason::ConfidenceBelowFloor)
+    );
+
+    // Human-initiated low-confidence proposal also keeps note + reason.
+    let human_outcomes = queue
+        .propose(
+            vec![item("noteHuman001", "Human Low", "Artist", Some(20))],
+            Initiator::Human,
+            Some("human approval note".to_owned()),
+        )
+        .expect("human propose");
+    let human_id = match &human_outcomes[0] {
+        ProposalOutcome::PendingApproval { job_id, reason } => {
+            assert_eq!(*reason, ApprovalReason::ConfidenceBelowFloor);
+            job_id.clone()
+        }
+        other => panic!("expected pending approval, got {other:?}"),
+    };
+    let human_job = queue
+        .list(JobFilter::Id(human_id.clone()))
+        .expect("list human job")
+        .pop()
+        .expect("human job");
+    assert_eq!(human_job.requested_by, Initiator::Human);
+    assert_eq!(human_job.note.as_deref(), Some("human approval note"));
+    assert_eq!(
+        human_job.approval_reason,
+        Some(ApprovalReason::ConfidenceBelowFloor)
+    );
+
+    // Batch-over-limit jobs all surface BatchOverLimit and the shared note.
+    let batch_items: Vec<_> = (0..6)
+        .map(|index| {
+            high(
+                &format!("noteBatch{index:03}"),
+                &format!("Batch {index}"),
+                "Artist",
+            )
+        })
+        .collect();
+    let batch_outcomes = queue
+        .propose(batch_items, Initiator::Agent, Some("batch note".to_owned()))
+        .expect("batch propose");
+    let batch_ids: Vec<_> = batch_outcomes
+        .iter()
+        .map(|outcome| match outcome {
+            ProposalOutcome::PendingApproval { job_id, reason } => {
+                assert_eq!(*reason, ApprovalReason::BatchOverLimit);
+                job_id.clone()
+            }
+            other => panic!("expected BatchOverLimit, got {other:?}"),
+        })
+        .collect();
+    for id in &batch_ids {
+        let job = queue
+            .list(JobFilter::Id(id.clone()))
+            .expect("list batch job")
+            .pop()
+            .expect("batch job");
+        assert_eq!(job.note.as_deref(), Some("batch note"));
+        assert_eq!(job.approval_reason, Some(ApprovalReason::BatchOverLimit));
+    }
+    let pending_jobs = queue
+        .list(JobFilter::State(JobStateKind::PendingApproval))
+        .expect("list pending");
+    assert_eq!(pending_jobs.len(), 8);
+    assert!(pending_jobs.iter().all(|job| job.approval_reason.is_some()));
+
+    // Queued jobs keep the note and have no approval reason.
+    let queued_outcomes = queue
+        .propose(
+            vec![high("noteQueued01", "Queued", "Artist")],
+            Initiator::Human,
+            Some("queued note".to_owned()),
+        )
+        .expect("queued propose");
+    let queued_id = match &queued_outcomes[0] {
+        ProposalOutcome::Queued { job_id } => job_id.clone(),
+        other => panic!("expected queued, got {other:?}"),
+    };
+    let queued_job = queue
+        .list(JobFilter::Id(queued_id.clone()))
+        .expect("list queued job")
+        .pop()
+        .expect("queued job");
+    assert_eq!(queued_job.note.as_deref(), Some("queued note"));
+    assert_eq!(queued_job.approval_reason, None);
+
+    // Dedupe of a pending job returns the existing job and preserves its
+    // original note/approval_reason; no duplicate row is created.
+    let dedupe = queue
+        .propose(
+            vec![item("noteAgent001", "Changed", "Artist", Some(5))],
+            Initiator::Human,
+            Some("new note ignored".to_owned()),
+        )
+        .expect("dedupe pending");
+    assert_eq!(
+        dedupe,
+        vec![ProposalOutcome::PendingApproval {
+            job_id: agent_id.clone(),
+            reason: ApprovalReason::ConfidenceBelowFloor,
+        }]
+    );
+    let agent_after_dedupe = queue
+        .list(JobFilter::Id(agent_id.clone()))
+        .expect("list after dedupe")
+        .pop()
+        .expect("agent job");
+    assert_eq!(
+        agent_after_dedupe.note.as_deref(),
+        Some("agent approval note")
+    );
+    assert_eq!(
+        agent_after_dedupe.approval_reason,
+        Some(ApprovalReason::ConfidenceBelowFloor)
+    );
+
+    // Approve -> Queued clears approval_reason, preserves note; completion
+    // preserves both invariants (reason None, note kept).
+    queue.approve(&agent_id).expect("approve agent job");
+    let approved = queue
+        .list(JobFilter::Id(agent_id.clone()))
+        .expect("list approved")
+        .pop()
+        .expect("approved job");
+    assert_eq!(approved.state, JobState::Queued);
+    assert_eq!(approved.note.as_deref(), Some("agent approval note"));
+    assert_eq!(approved.approval_reason, None);
+    queue.mark_active(&agent_id).expect("activate approved");
+    let active = queue
+        .list(JobFilter::Id(agent_id.clone()))
+        .expect("list active")
+        .pop()
+        .expect("active job");
+    assert_eq!(active.approval_reason, None);
+    let output_path = harness.audio_path(&active);
+    fs::write(&output_path, b"mp3").expect("write output");
+    queue
+        .mark_completed(
+            &agent_id,
+            &output_path.to_string_lossy(),
+            file_size(&output_path),
+        )
+        .expect("complete approved");
+    let completed = queue
+        .list(JobFilter::Id(agent_id.clone()))
+        .expect("list completed")
+        .pop()
+        .expect("completed job");
+    assert!(matches!(completed.state, JobState::Completed { .. }));
+    assert_eq!(completed.note.as_deref(), Some("agent approval note"));
+    assert_eq!(completed.approval_reason, None);
+
+    // Reject -> Rejected clears approval_reason, preserves note.
+    queue
+        .reject(&human_id, "not the right match")
+        .expect("reject human job");
+    let rejected = queue
+        .list(JobFilter::Id(human_id))
+        .expect("list rejected")
+        .pop()
+        .expect("rejected job");
+    assert_eq!(
+        rejected.state,
+        JobState::Rejected {
+            reason: "not the right match".to_owned()
+        }
+    );
+    assert_eq!(rejected.note.as_deref(), Some("human approval note"));
+    assert_eq!(rejected.approval_reason, None);
+
+    // Batch jobs approve/reject clean their reason while retaining note.
+    queue.approve(&batch_ids[0]).expect("approve batch job");
+    let approved_batch = queue
+        .list(JobFilter::Id(batch_ids[0].clone()))
+        .expect("list approved batch")
+        .pop()
+        .expect("approved batch job");
+    assert_eq!(approved_batch.approval_reason, None);
+    assert_eq!(approved_batch.note.as_deref(), Some("batch note"));
+    queue
+        .reject(&batch_ids[1], "too many")
+        .expect("reject batch job");
+    let rejected_batch = queue
+        .list(JobFilter::Id(batch_ids[1].clone()))
+        .expect("list rejected batch")
+        .pop()
+        .expect("rejected batch job");
+    assert_eq!(rejected_batch.approval_reason, None);
+    assert_eq!(rejected_batch.note.as_deref(), Some("batch note"));
+
+    // Audit rows are unchanged in shape/count: one `created` row per job, each
+    // carrying the note (dedupe adds only its normal gate row, no new job).
+    let rows = audit_rows(&harness.db_path);
+    assert_eq!(rows.iter().filter(|row| row.action == "created").count(), 9);
+    let created_notes: Vec<_> = rows
+        .iter()
+        .filter(|row| row.action == "created")
+        .filter_map(|row| row.detail["note"].as_str())
+        .collect();
+    assert!(created_notes.contains(&"agent approval note"));
+    assert!(created_notes.contains(&"human approval note"));
+    assert!(created_notes.contains(&"batch note"));
+    assert!(created_notes.contains(&"queued note"));
+
+    // Raw column check: note persisted in jobs table (not only in audit).
+    let conn = harness.raw_conn();
+    let stored: Option<String> = conn
+        .query_row("SELECT note FROM jobs WHERE id = ?1", [&queued_id], |row| {
+            row.get(0)
+        })
+        .expect("read jobs.note");
+    assert_eq!(stored.as_deref(), Some("queued note"));
+    let stored_reason: Option<String> = conn
+        .query_row(
+            "SELECT reason FROM jobs WHERE id = ?1",
+            [&queued_id],
+            |row| row.get(0),
+        )
+        .expect("read jobs.reason");
+    assert_eq!(stored_reason, None);
+}
+
+#[test]
+fn reconfigure_updates_floor_and_batch_for_subsequent_proposals_and_facade() {
+    let harness = Harness::new();
+    let queue = harness.queue();
+    let facade = queue.facade();
+
+    // Existing queued job must be unaffected by later config changes.
+    let baseline = queue
+        .propose(
+            vec![high("reconfBase01", "Baseline", "Artist")],
+            Initiator::Human,
+            None,
+        )
+        .expect("baseline propose");
+    let baseline_id = match &baseline[0] {
+        ProposalOutcome::Queued { job_id } => job_id.clone(),
+        other => panic!("expected queued, got {other:?}"),
+    };
+
+    let stricter = QueueConfig {
+        confidence_floor: 80,
+        max_auto_batch: 2,
+        ..harness.config.clone()
+    };
+    queue
+        .reconfigure(stricter.clone())
+        .expect("reconfigure stricter");
+    assert_eq!(queue.config(), stricter);
+
+    // 75 was above the old floor (60) but is below the new floor (80).
+    let low = queue
+        .propose(
+            vec![item("reconfLow01", "Low", "Artist", Some(75))],
+            Initiator::Agent,
+            None,
+        )
+        .expect("propose low");
+    assert!(matches!(
+        low.as_slice(),
+        [ProposalOutcome::PendingApproval {
+            reason: ApprovalReason::ConfidenceBelowFloor,
+            ..
+        }]
+    ));
+
+    // Facade shares the same live config: a 3-item batch now exceeds 2.
+    let batch: Vec<_> = (0..3)
+        .map(|index| {
+            high(
+                &format!("reconfBat{index:03}"),
+                &format!("Batch {index}"),
+                "Artist",
+            )
+        })
+        .collect();
+    let outcomes = facade
+        .propose(batch, Initiator::Agent, None)
+        .expect("facade propose");
+    assert_eq!(outcomes.len(), 3);
+    assert!(outcomes.iter().all(|outcome| matches!(
+        outcome,
+        ProposalOutcome::PendingApproval {
+            reason: ApprovalReason::BatchOverLimit,
+            ..
+        }
+    )));
+
+    let baseline_after = queue
+        .list(JobFilter::Id(baseline_id))
+        .expect("list baseline")
+        .pop()
+        .expect("baseline job");
+    assert_eq!(baseline_after.state, JobState::Queued);
+
+    // More permissive values apply immediately to the next proposals.
+    let permissive = QueueConfig {
+        confidence_floor: 60,
+        max_auto_batch: 5,
+        ..harness.config.clone()
+    };
+    queue
+        .reconfigure(permissive.clone())
+        .expect("reconfigure permissive");
+    assert_eq!(queue.config(), permissive);
+    let at_old_floor = facade
+        .propose(
+            vec![item("reconfAt001", "At Floor", "Artist", Some(75))],
+            Initiator::Human,
+            None,
+        )
+        .expect("propose after relaxing");
+    assert!(matches!(
+        at_old_floor.as_slice(),
+        [ProposalOutcome::Queued { .. }]
+    ));
+}
+
+#[test]
+fn reconfigure_rejects_invalid_values_without_changing_config() {
+    let harness = Harness::new();
+    let queue = harness.queue();
+    let original = queue.config();
+
+    let invalid_configs = [
+        (
+            QueueConfig {
+                music_dir: PathBuf::new(),
+                ..original.clone()
+            },
+            "music_dir",
+        ),
+        (
+            QueueConfig {
+                confidence_floor: 101,
+                ..original.clone()
+            },
+            "confidence_floor",
+        ),
+        (
+            QueueConfig {
+                max_auto_batch: 0,
+                ..original.clone()
+            },
+            "max_auto_batch",
+        ),
+        (
+            QueueConfig {
+                hourly_download_cap: 0,
+                ..original.clone()
+            },
+            "hourly_download_cap",
+        ),
+        (
+            QueueConfig {
+                concurrent_downloads: 0,
+                ..original.clone()
+            },
+            "concurrent_downloads",
+        ),
+    ];
+
+    for (config, expected_field) in invalid_configs {
+        let error = queue
+            .reconfigure(config.clone())
+            .expect_err("invalid config must be rejected");
+        assert!(
+            matches!(
+                &error,
+                Error::InvalidQueueConfig { field, .. } if *field == expected_field
+            ),
+            "unexpected error for {expected_field}: {error:?}"
+        );
+        assert_eq!(
+            queue.config(),
+            original,
+            "rejected reconfigure must not change active config"
+        );
+
+        let store = Store::open(&harness.db_path).expect("open store for invalid open test");
+        match Queue::open(store, config) {
+            Err(Error::InvalidQueueConfig { field, .. }) => {
+                assert_eq!(field, expected_field)
+            }
+            Err(other) => panic!("unexpected open error for {expected_field}: {other}"),
+            Ok(_) => panic!("Queue::open must reject invalid {expected_field}"),
+        }
+    }
+}
+
+#[test]
+fn reconfigure_music_dir_changes_collision_planning_and_destination_root() {
+    let harness = Harness::new();
+    let queue = harness.queue();
+    let old_job = queue
+        .propose(
+            vec![high("reconfOld01", "Old", "Artist")],
+            Initiator::Human,
+            None,
+        )
+        .expect("propose old")
+        .into_iter()
+        .next()
+        .expect("one outcome");
+    let old_id = match old_job {
+        ProposalOutcome::Queued { job_id } => job_id,
+        other => panic!("expected queued, got {other:?}"),
+    };
+
+    let new_music_dir = harness
+        .music_dir
+        .parent()
+        .expect("temp root")
+        .join("new-music");
+    fs::create_dir_all(&new_music_dir).expect("create new music dir");
+    fs::write(new_music_dir.join("Artist - Song.mp3"), b"already here")
+        .expect("write colliding file");
+
+    queue
+        .reconfigure(QueueConfig {
+            music_dir: new_music_dir.clone(),
+            ..queue.config()
+        })
+        .expect("reconfigure music dir");
+
+    // Collision planning reads the new music_dir immediately.
+    let colliding = queue
+        .propose(
+            vec![high("reconfVid01", "Song", "Artist")],
+            Initiator::Agent,
+            None,
+        )
+        .expect("propose colliding");
+    let colliding_id = match &colliding[0] {
+        ProposalOutcome::Queued { job_id } => job_id.clone(),
+        other => panic!("expected queued, got {other:?}"),
+    };
+    let colliding_job = queue
+        .list(JobFilter::Id(colliding_id))
+        .expect("list colliding")
+        .pop()
+        .expect("colliding job");
+    assert_eq!(colliding_job.filename, "Artist - Song (reconfVid01).mp3");
+    assert_eq!(
+        destination_for_job(&new_music_dir, &colliding_job).expect("confined"),
+        new_music_dir.join(&colliding_job.filename)
+    );
+
+    // The pre-existing job keeps its filename/state; destination computation
+    // for queued work uses the current confinement root.
+    let old_after = queue
+        .list(JobFilter::Id(old_id))
+        .expect("list old")
+        .pop()
+        .expect("old job");
+    assert_eq!(old_after.state, JobState::Queued);
+    assert_eq!(old_after.filename, "Artist - Old.mp3");
+    assert_eq!(
+        destination_for_job(&new_music_dir, &old_after).expect("confined"),
+        new_music_dir.join("Artist - Old.mp3")
+    );
 }

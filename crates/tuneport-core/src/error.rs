@@ -236,6 +236,60 @@ pub enum Error {
         source: Box<yt_dlp::error::Error>,
     },
 
+    /// A config file read, write, or atomic-replace operation failed.
+    #[error("config file operation `{operation}` failed for {path}: {source}")]
+    ConfigFile {
+        /// The config (or temporary) file the operation was working on.
+        path: PathBuf,
+        /// Which filesystem step failed.
+        operation: &'static str,
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// A config file contained malformed TOML or wrong value types.
+    #[error("config file at {path} is malformed: {source}")]
+    ConfigMalformed {
+        path: PathBuf,
+        #[source]
+        source: Box<toml::de::Error>,
+    },
+
+    /// A config file carried values outside the valid ranges.
+    #[error("invalid config value for `{field}` at {path}: {detail}")]
+    ConfigInvalid {
+        path: PathBuf,
+        field: &'static str,
+        detail: String,
+    },
+
+    /// A config file could not be encoded as TOML.
+    #[error("failed to encode config file at {path}: {source}")]
+    ConfigEncode {
+        path: PathBuf,
+        #[source]
+        source: Box<toml::ser::Error>,
+    },
+
+    /// A queue/configuration value was rejected before being applied or saved.
+    #[error("invalid configuration value for `{field}`: {detail}")]
+    InvalidQueueConfig { field: &'static str, detail: String },
+
+    /// Updating the managed YouTube binary through the `yt-dlp` crate failed.
+    #[error(
+        "YouTube binary update failed for binaries directory {}: {}",
+        .binaries_dir.display(),
+        redact_source(source)
+    )]
+    YoutubeUpdate {
+        /// The directory holding the managed `yt-dlp` and `ffmpeg` binaries.
+        binaries_dir: PathBuf,
+        /// The original error from the `yt-dlp` crate; its message is
+        /// rendered with absolute URLs redacted. Boxed to keep [`Error`] small.
+        #[source]
+        source: Box<yt_dlp::error::Error>,
+    },
+
     /// A SQLite operation failed.
     #[error("SQLite operation `{operation}` failed: {source}")]
     Database {
@@ -326,6 +380,13 @@ impl Error {
     pub(crate) fn youtube_download(video_id: &str, source: yt_dlp::error::Error) -> Self {
         Self::YoutubeDownload {
             video_id: video_id.to_owned(),
+            source: Box::new(source),
+        }
+    }
+
+    pub(crate) fn youtube_update(binaries_dir: PathBuf, source: yt_dlp::error::Error) -> Self {
+        Self::YoutubeUpdate {
+            binaries_dir,
             source: Box::new(source),
         }
     }
@@ -455,6 +516,44 @@ mod tests {
         assert!(resolve.contains("resolve"));
         assert!(resolve.contains("jNQXAC9IVRw"));
         assert!(!resolve.contains("topsecret"));
+
+        let update = Error::youtube_update(PathBuf::from("libs"), crate_error());
+        let update_message = update.to_string();
+        assert!(update_message.contains("update"));
+        assert!(update_message.contains("libs"));
+        assert!(update_message.contains("[redacted-url]"));
+        assert!(!update_message.contains("topsecret"));
+        let source = std::error::Error::source(&update).expect("update source preserved");
+        assert!(source.downcast_ref::<Box<yt_dlp::error::Error>>().is_some());
+    }
+
+    #[test]
+    fn config_errors_include_path_and_field_context() {
+        let malformed: toml::de::Error =
+            toml::from_str::<toml::Value>("not = [valid").expect_err("invalid TOML");
+        let err = Error::ConfigMalformed {
+            path: PathBuf::from("cfg/config.toml"),
+            source: Box::new(malformed),
+        };
+        assert!(err.to_string().contains("cfg/config.toml"));
+        assert!(err.to_string().contains("malformed"));
+        assert!(std::error::Error::source(&err).is_some());
+
+        let invalid = Error::ConfigInvalid {
+            path: PathBuf::from("cfg/config.toml"),
+            field: "confidence_floor",
+            detail: "must be in 0..=100".to_owned(),
+        };
+        let message = invalid.to_string();
+        assert!(message.contains("cfg/config.toml"));
+        assert!(message.contains("confidence_floor"));
+        assert!(message.contains("0..=100"));
+
+        let queue = Error::InvalidQueueConfig {
+            field: "max_auto_batch",
+            detail: "must be at least 1".to_owned(),
+        };
+        assert!(queue.to_string().contains("max_auto_batch"));
     }
 
     #[test]

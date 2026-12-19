@@ -58,9 +58,11 @@ allowed **only** for the `yt-dlp` crate and its mandatory companion
 are allowed crate-scoped: `CDLA-Permissive-2.0` only for
 `webpki-root-certs` and `Zlib` only for `zlib-rs` (both pulled in by
 `yt-dlp`'s required rustls/flate2 dependency tree; owner-approved
-2026-12-19). Every other license — including any other GPL crate — still
-fails CI instead of slipping in. Separate job: it never slows the
-format/clippy/test loop.
+2026-12-19). `OFL-1.1` is allowed only for `rune-text-fonts` (Rune's
+bundled Inter / IBM Plex Mono font assets; crate code is MIT; OFL notices
+in `THIRD_PARTY_NOTICES.md`; owner-approved 2026-12-19). Every other
+license — including any other GPL crate — still fails CI instead of
+slipping in. Separate job: it never slows the format/clippy/test loop.
 
 ## CI
 

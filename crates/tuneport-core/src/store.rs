@@ -186,12 +186,18 @@ const TIMESTAMP_FORMAT: &[time::format_description::BorrowedFormatItem<'static>]
     "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
 );
 
+/// Formats an instant as the fixed-width RFC 3339 UTC timestamp
+/// (`YYYY-MM-DDTHH:MM:SS.sssZ`) used across jobs and audit rows.
+pub(crate) fn format_timestamp(value: time::OffsetDateTime) -> String {
+    value
+        .format(TIMESTAMP_FORMAT)
+        .expect("the fixed UTC timestamp format always formats")
+}
+
 /// Fixed-width RFC 3339 UTC timestamp (`YYYY-MM-DDTHH:MM:SS.sssZ`) used for
 /// job timestamps and audit rows; lexicographic order matches time order.
 pub(crate) fn now_rfc3339() -> String {
-    time::OffsetDateTime::now_utc()
-        .format(TIMESTAMP_FORMAT)
-        .expect("the fixed UTC timestamp format always formats")
+    format_timestamp(time::OffsetDateTime::now_utc())
 }
 
 fn db_err(operation: &'static str, source: rusqlite::Error) -> Error {

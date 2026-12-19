@@ -291,6 +291,14 @@ pub enum Error {
     /// A computed destination escaped the configured music directory.
     #[error("destination filename {filename:?} escapes music directory {}", root.display())]
     Confinement { root: PathBuf, filename: String },
+
+    /// The executor is already running in a background loop or driver call.
+    #[error("the download executor is already running")]
+    ExecutorAlreadyRunning,
+
+    /// [`crate::Executor::start`] was called without an active Tokio runtime.
+    #[error("the download executor requires an active Tokio runtime to start")]
+    ExecutorNoRuntime,
 }
 
 impl Error {
@@ -327,12 +335,13 @@ pub(crate) fn redact_source(source: &yt_dlp::error::Error) -> String {
     redact_urls(&source.to_string())
 }
 
-/// Replaces absolute URLs in a crate error message with `[redacted-url]`.
+/// Replaces absolute URLs (`http://` or `https://`) in a message with
+/// `[redacted-url]`.
 ///
-/// Signed media URLs (and their tokens) must never end up in error strings or
-/// logs; the original error stays available through
-/// [`std::error::Error::source`].
-fn redact_urls(message: &str) -> String {
+/// Signed media URLs (and their tokens) must never end up in error strings,
+/// logs, job failure reasons, or audit rows; the original error stays
+/// available through [`std::error::Error::source`].
+pub(crate) fn redact_urls(message: &str) -> String {
     let mut output = String::with_capacity(message.len());
     let mut rest = message;
     while let Some(start) = find_url_start(rest) {

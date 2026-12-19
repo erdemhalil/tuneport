@@ -73,10 +73,17 @@ impl Default for QueueConfig {
 struct QueueInner {
     store: Store,
     config: QueueConfig,
+    /// Wakes the executor loop when new `Queued` work becomes available
+    /// (proposals accepted as `Queued`, human approvals). Never carries data;
+    /// the executor always re-reads the store.
+    work_notify: tokio::sync::Notify,
 }
 
 /// The single in-process download queue. Every download enters through
 /// [`Queue::propose`]; `approve`/`reject` live only here (gate 6).
+///
+/// Cloning shares the same in-process queue and store connection.
+#[derive(Clone)]
 pub struct Queue {
     inner: Arc<QueueInner>,
 }
@@ -112,10 +119,25 @@ impl Queue {
     /// survives). Nothing is auto-started.
     pub fn open(store: Store, config: QueueConfig) -> Result<Self> {
         let queue = Self {
-            inner: Arc::new(QueueInner { store, config }),
+            inner: Arc::new(QueueInner {
+                store,
+                config,
+                work_notify: tokio::sync::Notify::new(),
+            }),
         };
         queue.recover_startup()?;
         Ok(queue)
+    }
+
+    /// Returns the configured queue/executor settings (including the
+    /// confinement root, concurrency, and rolling-hour rate cap).
+    pub fn config(&self) -> &QueueConfig {
+        &self.inner.config
+    }
+
+    /// Executor wakeup handle: notified when new `Queued` work arrives.
+    pub(crate) fn work_notify(&self) -> &tokio::sync::Notify {
+        &self.inner.work_notify
     }
 
     /// Returns the proposal + query facade without approval powers.
@@ -161,7 +183,9 @@ impl Queue {
                 }),
             )?;
             Ok(())
-        })
+        })?;
+        self.inner.work_notify.notify_one();
+        Ok(())
     }
 
     /// Human-only rejection: `PendingApproval` -> `Rejected { reason }`.
@@ -396,7 +420,7 @@ impl QueueInner {
         let batch_over_limit = batch_size > config.max_auto_batch;
         let note = note.as_deref();
 
-        self.store.with_tx(|tx| {
+        let outcomes = self.store.with_tx(|tx| {
             let mut reserved = collect_reserved_names(tx, &config.music_dir)?;
             let mut outcomes = Vec::with_capacity(batch_size);
 
@@ -591,7 +615,14 @@ impl QueueInner {
             }
 
             Ok(outcomes)
-        })
+        })?;
+        if outcomes
+            .iter()
+            .any(|outcome| matches!(outcome, ProposalOutcome::Queued { .. }))
+        {
+            self.work_notify.notify_one();
+        }
+        Ok(outcomes)
     }
 
     fn list(&self, filter: JobFilter) -> Result<Vec<DownloadJob>> {

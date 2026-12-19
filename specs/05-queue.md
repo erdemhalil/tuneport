@@ -136,3 +136,25 @@ Pause/resume of in-flight downloads; bandwidth throttling; scheduled
 downloads; retry policies beyond "re-propose"; deleting files (the UI
 may offer a delete-file action on `Completed` jobs — that is a plain
 `fs::remove_file` with an audit row, nothing fancier).
+
+## Validation record — M3b executor (2026-12-19)
+
+Validated on Windows in worktree `tuneport-m3b` on branch `m3-executor`
+after rebasing onto `e28c9ba` (M4 matching merged).
+
+- **Real e2e:** `cargo test -p tuneport-core --test queue_e2e -- --ignored
+  --nocapture --test-threads=1` → 1 passed, 0 failed. First run auto-installed
+  `./libs` (`yt-dlp.exe` 23,676,803 bytes, `ffmpeg.exe` 59,771,904 bytes) and
+  finished in 10.76s; a second run reusing the binaries finished in 3.91s.
+  Printed: `queue e2e: job <uuid> completed; filename="jawed - Me at the
+  zoo.mp3"; bytes=786149; id3=true; bitrate_kbps=320; progress_events=[2,
+  100]; audit_actions=["created", "gate_confinement", "gate_dedupe",
+  "gate_confidence_floor", "gate_batch_limit", "queued", "started",
+  "completed"]`. Temp DB/music/client-output dir cleaned up by `TempDir`.
+- **Non-network:** `cargo fmt --all -- --check`, `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo test --workspace` (227 passed, 0
+  failed, 7 ignored; plus 2 doc tests passed), and `cargo deny --workspace
+  check licenses advisories` all green. Executor tests are the 15 cases in
+  `tests/executor.rs` plus the `fraction_to_percent` unit test in
+  `src/executor.rs`; `tests/executor.rs` uses the `Downloader` test double.
+

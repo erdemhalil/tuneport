@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod error;
+pub mod executor;
 mod filename;
 pub mod matching;
 pub mod model;
@@ -17,6 +18,7 @@ pub mod store;
 pub mod youtube;
 
 pub use error::{Error, Result};
+pub use executor::{Downloader, Executor, ExecutorStatus, ProgressCallback, ProgressEvent};
 pub use filename::{build_mp3_filename, extract_featured_artists, sanitize_track_filename};
 pub use matching::{
     AutoMatchDecision, AutoMatchResult, DEFAULT_MATCH_QUERY_SUFFIX, DEFAULT_MATCH_SEARCH_LIMIT,

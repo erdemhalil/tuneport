@@ -1,0 +1,6 @@
+[
+  {"t": 0.2, "type": "tap", "key": "reject-approval-0"},
+  {"t": 0.5, "type": "tap", "key": "reject-reason"},
+  {"t": 0.8, "type": "type", "text": "Live version — not the studio track", "every": 0.02},
+  {"t": 1.8, "type": "mark", "name": "reason-entered"}
+]

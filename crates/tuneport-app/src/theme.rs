@@ -21,7 +21,8 @@
 use rune::TextStyle;
 use rune::color::hex;
 use rune_kit::{
-    BadgeMetrics, ButtonMetrics, BySize, IconButtonMetrics, Kit, PaletteFocus, PaletteSeed, Radius,
+    BadgeMetrics, ButtonMetrics, ButtonSkin, ButtonVariant, BySize, IconButtonMetrics, Kit,
+    PaletteFocus, PaletteSeed, Radius,
 };
 
 /// Seed colours. Kept as hex constants so the palette is reviewable at a glance.
@@ -107,6 +108,11 @@ pub fn display() -> TextStyle {
     TextStyle::new(32.0, 600.0).lh(38.0).tracking(-0.4)
 }
 
+/// Screen heading inside a scrolling pane: 26/32 semibold.
+pub fn title() -> TextStyle {
+    TextStyle::new(26.0, 600.0).lh(32.0).tracking(-0.3)
+}
+
 /// Section heading inside content panes: 20/26 semibold.
 pub fn heading() -> TextStyle {
     TextStyle::new(20.0, 600.0).lh(26.0).tracking(-0.2)
@@ -125,4 +131,24 @@ pub fn brand() -> TextStyle {
 /// Micro label in the monospace slot (use with uppercase text).
 pub fn eyebrow() -> TextStyle {
     TextStyle::new(11.0, 500.0).mono().lh(16.0).tracking(1.1)
+}
+
+/// Small numeric / filename metadata in the mono slot.
+pub fn mono_small() -> TextStyle {
+    TextStyle::new(11.0, 500.0).mono().lh(15.0)
+}
+
+/// The one accent-filled primary button (brass fill, dark ink, no sheen or
+/// shadow) used for the main action on each surface.
+pub fn accent_skin(k: &Kit) -> ButtonSkin {
+    let c = &k.c;
+    ButtonSkin::for_variant(k, ButtonVariant::Contrast)
+        .fill(c.bg_accent)
+        .sheen(None)
+        .shadows(Vec::new())
+        .ring(None)
+        .ink(c.text_contrast)
+        .icon(c.text_contrast)
+        .hover(c.contrast_hover)
+        .pressed(c.contrast_pressed)
 }

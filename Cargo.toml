@@ -19,9 +19,10 @@ tuneport-mcp = { path = "crates/tuneport-mcp" }
 # Rune UI framework (spec 07-ui.md): pinned by git rev; upgrades are deliberate,
 # one rev at a time, with the snapshot suite green before and after.
 # `rune-kit` is opt-out of its default `syntax`/`studio` bundles so the app only
-# compiles the components it actually mounts.
+# compiles the components it actually mounts (`shell-layout`; lists use Rune's
+# own `virtual_rows`).
 rune = { git = "https://github.com/anomalyco/rune", rev = "e6ab1815ffe7519dd0fdaf20ff97bbe2365be718" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "e6ab1815ffe7519dd0fdaf20ff97bbe2365be718", default-features = false, features = ["menu", "table", "shell-layout"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "e6ab1815ffe7519dd0fdaf20ff97bbe2365be718", default-features = false, features = ["shell-layout"] }
 
 anyhow = "1.0"
 axum = "0.8"

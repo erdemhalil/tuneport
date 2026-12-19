@@ -7,13 +7,16 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+rune.workspace = true
+rune-kit.workspace = true
+tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tuneport-core.workspace = true
 tuneport-mcp.workspace = true
 
 [lints.cargo]
-# `tuneport-core` and `tuneport-mcp` are wired in per 01-architecture.md;
-# the binary does not call into them until later milestones.
+# `tuneport-mcp` is wired in the background task in M6b (M6a wires core
+# config/queue state for scenes and snapshots).
 unused_dependencies = "allow"

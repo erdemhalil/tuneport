@@ -21,3 +21,12 @@ tuneport-mcp.workspace = true
 [dev-dependencies]
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 serde_json.workspace = true
+
+# Platform-specific Rune backends: target-gated so Windows stays lean while
+# macOS (native Metal window/menus) and Linux/X11 (X11 windows, D-Bus desktop
+# services) keep full GUI support.
+[target.'cfg(target_os = "macos")'.dependencies]
+rune = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler", "macos-standard-menus"] }
+
+[target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))'.dependencies]
+rune = { workspace = true, features = ["x11", "dbus"] }

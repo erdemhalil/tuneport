@@ -18,7 +18,7 @@ A single-user, local-first Windows desktop app for moving music from streaming t
 cargo run -p tuneport-app --release
 ```
 
-On Windows, `{config_dir}` is `%APPDATA%\tuneport`; on Linux/macOS it is the platform config directory via `dirs`. Windows is the primary platform; Linux and macOS are best-effort CI targets.
+On Windows, `{config_dir}` is `%APPDATA%\tuneport`; on Linux/macOS it is the platform config directory via `dirs`. Builds and CI cover Windows, Linux, and macOS (Windows is the primary platform).
 
 ## Setup
 

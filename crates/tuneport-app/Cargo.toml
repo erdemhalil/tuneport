@@ -12,7 +12,7 @@ reqwest.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 tempfile = "3"
-tokio = { workspace = true, features = ["fs", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tuneport-core.workspace = true
@@ -21,6 +21,3 @@ tuneport-mcp.workspace = true
 [dev-dependencies]
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 serde_json.workspace = true
-
-[lints.cargo]
-unused_dependencies = "allow"

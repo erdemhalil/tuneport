@@ -34,3 +34,10 @@ pub static SETTINGS: Icon = Icon {
     view: 16.0,
     body: r#"<path d="M2.5 5H4.4M7.6 5H13.5M2.5 11H8.2M11.4 11H13.5" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><circle cx="6" cy="5" r="1.6" stroke="currentColor" stroke-width="1.15"/><circle cx="9.8" cy="11" r="1.6" stroke="currentColor" stroke-width="1.15"/>"#,
 };
+
+/// Liked Songs: a small heart.
+pub static HEART: Icon = Icon {
+    name: "tuneport-heart",
+    view: 16.0,
+    body: r#"<path d="M8 13.2S2.9 10.1 2.9 6.4A2.75 2.75 0 0 1 8 4.7a2.75 2.75 0 0 1 5.1 1.7C13.1 10.1 8 13.2 8 13.2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>"#,
+};

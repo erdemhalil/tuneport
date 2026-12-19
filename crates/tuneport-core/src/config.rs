@@ -126,7 +126,10 @@ impl Config {
         self.to_queue_config().validate()
     }
 
-    async fn load_from_path(path: &Path) -> Result<Self> {
+    /// Loads and validates a `config.toml` from an explicit path (missing file
+    /// returns [`Config::default`]). Used by the app with [`Config::default_location`]
+    /// and by tests with a temporary path.
+    pub async fn load_from_path(path: &Path) -> Result<Self> {
         let contents = match fs::read_to_string(path) {
             Ok(contents) => contents,
             Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
@@ -147,7 +150,10 @@ impl Config {
         Ok(config)
     }
 
-    async fn save_to_path(&self, path: &Path) -> Result<()> {
+    /// Validates and atomically writes `self` to an explicit `config.toml`
+    /// path (creating parent directories). Used with [`Config::default_location`]
+    /// and by tests with a temporary path.
+    pub async fn save_to_path(&self, path: &Path) -> Result<()> {
         validate_for_path(self, path)?;
         let encoded = toml::to_string_pretty(self).map_err(|source| Error::ConfigEncode {
             path: path.to_path_buf(),

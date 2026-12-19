@@ -89,7 +89,6 @@ pub fn extract_featured_artists(
         title.to_owned()
     };
 
-    // Merge into a copy; dedupe case-insensitively preserving order.
     let mut merged_artists = song_artists.to_vec();
     for artist in extracted {
         let artist_lower = artist.to_lowercase();
@@ -265,9 +264,7 @@ mod tests {
         )
     }
 
-    // ---------------------------------------------------------------------
     // Parity with src/utils/filename.test.ts: extractFeaturedArtists
-    // ---------------------------------------------------------------------
 
     /// TS: "extracts feat. artists from title" — src/utils/filename.test.ts
     #[test]
@@ -374,9 +371,7 @@ mod tests {
         assert_eq!(artists_out, artists(&["Artist1"]));
     }
 
-    // ---------------------------------------------------------------------
     // Parity with src/utils/filename.test.ts: sanitizeTrackFilename
-    // ---------------------------------------------------------------------
 
     /// TS: "removes filesystem-illegal characters" — src/utils/filename.test.ts
     #[test]
@@ -498,9 +493,7 @@ mod tests {
         assert_eq!(sanitize_track_filename(""), "");
     }
 
-    // ---------------------------------------------------------------------
     // Dedicated quirk tests — specs/03-matching.md Part A rules 1–7
-    // ---------------------------------------------------------------------
 
     /// Spec rule 1: first marker in [" feat.", " ft.", "(feat.", "(ft."]
     /// wins even when a later-listed marker appears earlier in the title.
@@ -723,9 +716,7 @@ mod tests {
         );
     }
 
-    // ---------------------------------------------------------------------
     // build_mp3_filename — spec rule 7 / parity P3
-    // ---------------------------------------------------------------------
 
     #[test]
     fn build_mp3_filename_with_artists() {

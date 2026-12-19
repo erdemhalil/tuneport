@@ -61,10 +61,6 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("settings-error", settings_error),
 ];
 
-// -------------------------------------------------------------------------
-// Procedural cover art seeding
-// -------------------------------------------------------------------------
-
 fn cover_url(scope: &str) -> String {
     format!("scene://cover/{scope}")
 }
@@ -271,10 +267,6 @@ fn seed_library_base(state: &mut AppState, with_collection_art: bool) {
     }
 }
 
-// -------------------------------------------------------------------------
-// Library scenes
-// -------------------------------------------------------------------------
-
 fn library_empty(state: &mut AppState) {
     *state = AppState::new();
     state.section = Section::Library;
@@ -365,7 +357,6 @@ fn match_error(state: &mut AppState) {
     );
 }
 
-/// Scores seeded search results through the real core match functions.
 fn seeded_low_tide_match(track: &Track) -> AutoMatchResult {
     let result_url = |id: &str| format!("https://www.youtube.com/watch?v={id}");
     let results = vec![
@@ -414,10 +405,6 @@ fn seeded_low_tide_match(track: &Track) -> AutoMatchResult {
     let options = MatchOptions::default();
     AutoMatchResult::from_ranked(candidates, options.confidence_floor)
 }
-
-// -------------------------------------------------------------------------
-// Queue-backed job scenes
-// -------------------------------------------------------------------------
 
 struct SeedQueue {
     dir: TempDir,
@@ -728,10 +715,6 @@ fn jobs_empty(state: &mut AppState) {
     state.section = Section::Jobs;
 }
 
-// -------------------------------------------------------------------------
-// Settings scenes
-// -------------------------------------------------------------------------
-
 fn settings_config() -> Config {
     Config {
         music_dir: PathBuf::from(r"C:\Users\Avery\Music\Tuneport"),
@@ -780,10 +763,6 @@ fn settings_error(state: &mut AppState) {
         detail: Some("confidence_floor must be in 0..=100 (got 120)".to_owned()),
     });
 }
-
-// -------------------------------------------------------------------------
-// Tests
-// -------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

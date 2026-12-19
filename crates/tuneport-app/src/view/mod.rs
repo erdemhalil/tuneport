@@ -240,10 +240,6 @@ fn toast_overlay(toast: &Toast, k: &Kit) -> El {
         .key("toast-region")
 }
 
-// -------------------------------------------------------------------------
-// Shared visual helpers
-// -------------------------------------------------------------------------
-
 /// Eyebrow label with the short brass rule used at the top of every screen.
 pub(crate) fn eyebrow(label: &str, k: &Kit) -> El {
     row()
@@ -265,12 +261,10 @@ pub(crate) fn eyebrow(label: &str, k: &Kit) -> El {
         )
 }
 
-/// The accent-filled primary button shared across screens.
 pub(crate) fn primary_button(label: impl Into<String>, k: &Kit) -> Button {
     Button::new(label).skin(theme::accent_skin(k))
 }
 
-/// Secondary button styling: quiet outline.
 pub(crate) fn secondary_button(label: impl Into<String>, _k: &Kit) -> Button {
     Button::new(label)
         .variant(ButtonVariant::Outline)

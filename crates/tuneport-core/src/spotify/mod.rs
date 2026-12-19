@@ -23,7 +23,6 @@ pub use oauth::{
 pub use pkce::{Pkce, generate_state};
 pub use token_store::TokenStore;
 
-/// Opens a URL in the system default browser.
 pub fn open_in_browser(url: &str) -> Result<()> {
     open::that_detached(url).map_err(Error::BrowserOpen)
 }

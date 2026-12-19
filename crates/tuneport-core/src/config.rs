@@ -109,7 +109,6 @@ impl Config {
         self.save_to_path(&path).await
     }
 
-    /// The queue/executor subset of the configuration.
     pub fn to_queue_config(&self) -> QueueConfig {
         QueueConfig {
             music_dir: self.music_dir.clone(),

@@ -18,19 +18,16 @@ use tuneport_core::Error as CoreError;
 /// which are returned in-band as MCP tool error results).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Binding the loopback HTTP listener failed.
     #[error("failed to bind MCP server on 127.0.0.1:{port}: {source}")]
     Bind {
         port: u16,
         #[source]
         source: std::io::Error,
     },
-    /// An error propagated from the core domain crate.
     #[error(transparent)]
     Core(#[from] CoreError),
 }
 
-/// Convenience result alias used throughout the MCP crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// In-band MCP tool error rendered as `isError: true` with a sanitized,
@@ -51,7 +48,6 @@ impl ToolError {
         }
     }
 
-    /// An operation whose prerequisite service is not available yet.
     pub(crate) fn unavailable(operation: &'static str, detail: impl Into<String>) -> Self {
         Self::invalid_input(operation, detail)
     }

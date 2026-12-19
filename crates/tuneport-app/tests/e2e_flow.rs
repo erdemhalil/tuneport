@@ -142,12 +142,10 @@ fn scripted_headless_flow_select_match_queue_complete() {
         "backend config was not applied to UI state"
     );
 
-    // Scripted input step 1: select the track row.
     rt.click("track-open-e2e-never-gonna");
     rt.frame(DT);
     assert_eq!(rt.state.active_track.as_deref(), Some("e2e-never-gonna"));
 
-    // Scripted input step 2: run the real match flow (YouTube search).
     rt.click("find-matches");
     rt.frame(DT);
     let matched = pump_until(&mut rt, Duration::from_secs(90), |rt| {
@@ -192,7 +190,6 @@ fn scripted_headless_flow_select_match_queue_complete() {
         result.decision
     );
 
-    // Scripted input step 3: pick a ranked candidate and queue the download.
     // Prefer the official upload (dQw4w9WgXcQ) when the live ranking includes
     // it, so the download step does not depend on which reupload ranks first;
     // clicking its row is a real human override of the auto-accepted pick.

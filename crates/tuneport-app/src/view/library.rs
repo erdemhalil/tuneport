@@ -58,10 +58,6 @@ fn page_header(eyebrow_label: &str, heading: &str, subtitle: &str, k: &Kit) -> E
         )
 }
 
-// -------------------------------------------------------------------------
-// Not connected / empty library
-// -------------------------------------------------------------------------
-
 fn disconnected_view(state: &AppState, k: &Kit) -> El {
     let c = &k.c;
     let connecting = state.spotify == SpotifyState::Connecting;
@@ -211,10 +207,6 @@ fn record_sleeve(k: &Kit) -> El {
         .child(vinyl)
         .a11y_hidden()
 }
-
-// -------------------------------------------------------------------------
-// Collections shelf
-// -------------------------------------------------------------------------
 
 fn collections_view(state: &AppState, k: &Kit) -> El {
     let header = page_header(
@@ -509,10 +501,6 @@ fn collection_tile(collection: &Collection, state: &AppState, k: &Kit) -> El {
                 .a11y_hidden(),
         )
 }
-
-// -------------------------------------------------------------------------
-// Collection tracks + match panel
-// -------------------------------------------------------------------------
 
 fn tracks_view(state: &AppState, k: &Kit) -> El {
     let c = &k.c;
@@ -1036,10 +1024,6 @@ fn match_button(state: &AppState, track: &Track, k: &Kit) -> El {
     }
     button.build(k).key(format!("track-match-{}", track.id))
 }
-
-// -------------------------------------------------------------------------
-// Match panel
-// -------------------------------------------------------------------------
 
 fn match_panel(state: &AppState, k: &Kit) -> El {
     let Some(track) = state

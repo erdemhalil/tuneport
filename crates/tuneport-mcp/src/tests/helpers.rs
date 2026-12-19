@@ -30,7 +30,6 @@ use crate::server::{TuneportMcp, VideoSearch};
 pub(crate) const TEST_CLIENT_ID: &str = "test-client-id";
 pub(crate) const TEST_REFRESH_TOKEN: &str = "test-refresh-token-secret";
 
-/// Scripted JSON response served by the local Spotify stub.
 #[derive(Clone, Debug)]
 pub(crate) struct ScriptedResponse {
     pub(crate) status: u16,
@@ -46,7 +45,6 @@ impl ScriptedResponse {
     }
 }
 
-/// One request recorded by the local Spotify stub.
 #[derive(Clone, Debug)]
 pub(crate) struct RecordedRequest {
     pub(crate) method: String,
@@ -253,7 +251,6 @@ impl TestBackend {
     }
 }
 
-/// Connect to the test server and return an rmcp client.
 pub(crate) async fn connect_client(
     context: &TuneportMcp,
 ) -> (crate::BoundMcpServer, RunningService<RoleClient, ()>) {
@@ -265,7 +262,6 @@ pub(crate) async fn connect_client(
     (server, client)
 }
 
-/// Calls a tool and returns the raw rmcp result.
 pub(crate) async fn call_tool(
     client: &RunningService<RoleClient, ()>,
     name: &str,
@@ -338,7 +334,6 @@ pub(crate) fn tool_json(result: &CallToolResult) -> serde_json::Value {
     serde_json::from_str(text).expect("tool text content is JSON")
 }
 
-/// Extracts the error text from an MCP tool error result.
 pub(crate) fn tool_error_text(result: &CallToolResult) -> String {
     assert_eq!(
         result.is_error,

@@ -90,7 +90,6 @@ async fn real_auth_library_browse_totals_and_pagination_are_consistent() {
         .expect("Spotify PKCE authorize flow failed");
     println!("authorize: completed");
 
-    // 2/4: collections page (Liked Songs first, then playlists).
     let collections_limit = 50u32;
     let collections_page = client
         .collections(collections_limit, 0)
@@ -148,7 +147,6 @@ async fn real_auth_library_browse_totals_and_pagination_are_consistent() {
         );
     }
 
-    // 3/4: first page of Liked Songs + a second-page offset check when applicable.
     let liked_limit = 50u32;
     let liked_page = client
         .liked_tracks(liked_limit, 0)
@@ -212,7 +210,6 @@ async fn real_auth_library_browse_totals_and_pagination_are_consistent() {
         );
     }
 
-    // 4/4: first page of the first playlist collection (if any).
     println!("playlist_tracks:");
     if let Some(playlist) = playlists.first() {
         let playlist_limit = 50u32;

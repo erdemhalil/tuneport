@@ -70,7 +70,6 @@ impl ScriptedResponse {
     }
 }
 
-/// A request observed by the local test server.
 #[derive(Clone, Debug)]
 pub(crate) struct RecordedRequest {
     pub(crate) method: String,

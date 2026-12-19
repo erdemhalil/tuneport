@@ -24,6 +24,7 @@ pub use matching::{
     AutoMatchDecision, AutoMatchResult, DEFAULT_MATCH_QUERY_SUFFIX, DEFAULT_MATCH_SEARCH_LIMIT,
     MatchOptions, auto_match_track, build_match_query, classify_auto_match, duration_confidence,
     is_youtube_content_clean, is_youtube_content_explicit, match_track, rank_candidates,
+    score_search_results,
 };
 pub use model::{
     ApprovalReason, Collection, CollectionKind, CollectionPage, DownloadJob, Initiator, JobFilter,

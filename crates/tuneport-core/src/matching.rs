@@ -215,7 +215,11 @@ fn score_candidate(track: &Track, candidate: &mut MatchCandidate) {
 
 /// Maps search results to candidates, scores each against `track`, and ranks
 /// them (spec Part B; used by [`match_track`]).
-fn score_search_results(track: &Track, results: Vec<SearchResult>) -> Vec<MatchCandidate> {
+///
+/// This is the pure half of the match flow. It is public so a caller with a
+/// custom YouTube search source (the MCP server's test seam) can run the
+/// exact same mapping/scoring/ranking core logic without duplicating it.
+pub fn score_search_results(track: &Track, results: Vec<SearchResult>) -> Vec<MatchCandidate> {
     let mut candidates: Vec<MatchCandidate> = results
         .into_iter()
         .map(MatchCandidate::from)

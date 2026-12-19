@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use yt_dlp::metadata::MetadataManager;
 use yt_dlp::model::format::FormatType;
 use yt_dlp::model::playlist::PlaylistEntry;
@@ -45,9 +46,23 @@ const VIDEO_ID_LEN: usize = 11;
 /// recorded in `specs/02-youtube.md` (2026-12-19).
 const MP3_AUDIO_BITRATE: &str = "320k";
 
+/// Status of the managed `yt-dlp` and `ffmpeg` binaries behind
+/// [`Youtube::binary_status`] (`specs/01-architecture.md`, `specs/07-ui.md`
+/// Settings).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BinaryStatus {
+    /// The directory that should hold the managed binaries.
+    pub binaries_dir: PathBuf,
+    /// Whether the OS-specific `yt-dlp` executable exists in `binaries_dir`.
+    pub yt_dlp_present: bool,
+    /// Whether the OS-specific `ffmpeg` executable exists in `binaries_dir`.
+    pub ffmpeg_present: bool,
+}
+
 /// YouTube client: search, resolve metadata, and download audio as MP3.
 pub struct Youtube {
     downloader: Downloader,
+    binaries_dir: PathBuf,
 }
 
 impl Youtube {
@@ -74,9 +89,43 @@ impl Youtube {
             .map_err(|source| Error::youtube_setup(binaries_dir.clone(), source))?
             .build()
             .await
-            .map_err(|source| Error::youtube_setup(binaries_dir, source))?;
+            .map_err(|source| Error::youtube_setup(binaries_dir.clone(), source))?;
 
-        Ok(Self { downloader })
+        Ok(Self {
+            downloader,
+            binaries_dir,
+        })
+    }
+
+    /// Reports whether the managed `yt-dlp` and `ffmpeg` executables exist in
+    /// the configured binaries directory, without touching the network or
+    /// shelling out to PATH-installed tools.
+    pub fn binary_status(&self) -> BinaryStatus {
+        let yt_dlp = self.binaries_dir.join(executable_name("yt-dlp"));
+        let ffmpeg = self.binaries_dir.join(executable_name("ffmpeg"));
+        BinaryStatus {
+            binaries_dir: self.binaries_dir.clone(),
+            yt_dlp_present: yt_dlp.is_file(),
+            ffmpeg_present: ffmpeg.is_file(),
+        }
+    }
+
+    /// Updates the managed `yt-dlp` binary through the `yt-dlp` crate's
+    /// `Downloader::update_downloader()` passthrough (`yt-dlp --update`),
+    /// which uses the binary inside `binaries_dir` and never shells out to a
+    /// PATH-installed `yt-dlp`. `ffmpeg` stays managed by the crate's
+    /// auto-install. Errors are wrapped in [`Error::YoutubeUpdate`] with
+    /// URLs redacted.
+    pub async fn update_binaries(&self) -> Result<()> {
+        tracing::info!(
+            binaries_dir = ?self.binaries_dir,
+            "updating managed yt-dlp binary"
+        );
+        self.downloader
+            .update_downloader()
+            .await
+            .map_err(|source| Error::youtube_update(self.binaries_dir.clone(), source))?;
+        Ok(())
     }
 
     /// Searches YouTube and returns up to `limit` available results in
@@ -281,6 +330,16 @@ impl Youtube {
     }
 }
 
+/// Platform-specific executable file name matching the `yt-dlp` crate's
+/// managed binary naming (`.exe` on Windows, plain name elsewhere).
+fn executable_name(base: &str) -> String {
+    if cfg!(windows) {
+        format!("{base}.exe")
+    } else {
+        base.to_owned()
+    }
+}
+
 /// Builds the FFmpeg post-processing config for 320 kbps MP3.
 fn mp3_postprocess_config() -> download::PostProcessConfig {
     download::PostProcessConfig::new()
@@ -401,6 +460,10 @@ mod tests {
     use super::*;
 
     async fn offline_client() -> Youtube {
+        offline_client_with_binaries(PathBuf::from("missing-binaries")).await
+    }
+
+    async fn offline_client_with_binaries(binaries_dir: PathBuf) -> Youtube {
         let libraries = Libraries::new(
             PathBuf::from("missing-yt-dlp-binary"),
             PathBuf::from("missing-ffmpeg-binary"),
@@ -409,7 +472,50 @@ mod tests {
             .build()
             .await
             .expect("building a downloader must not touch the network or binaries");
-        Youtube { downloader }
+        Youtube {
+            downloader,
+            binaries_dir,
+        }
+    }
+
+    #[test]
+    fn executable_name_is_platform_specific() {
+        if cfg!(windows) {
+            assert_eq!(executable_name("yt-dlp"), "yt-dlp.exe");
+            assert_eq!(executable_name("ffmpeg"), "ffmpeg.exe");
+        } else {
+            assert_eq!(executable_name("yt-dlp"), "yt-dlp");
+            assert_eq!(executable_name("ffmpeg"), "ffmpeg");
+        }
+    }
+
+    #[tokio::test]
+    async fn binary_status_reports_present_and_missing_managed_binaries() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let youtube = offline_client_with_binaries(dir.path().to_path_buf()).await;
+
+        let empty = youtube.binary_status();
+        assert_eq!(
+            empty,
+            BinaryStatus {
+                binaries_dir: dir.path().to_path_buf(),
+                yt_dlp_present: false,
+                ffmpeg_present: false,
+            }
+        );
+
+        let yt_dlp_path = dir.path().join(executable_name("yt-dlp"));
+        std::fs::write(&yt_dlp_path, b"fake yt-dlp").expect("write fake yt-dlp");
+        let partial = youtube.binary_status();
+        assert!(partial.yt_dlp_present);
+        assert!(!partial.ffmpeg_present);
+
+        let ffmpeg_path = dir.path().join(executable_name("ffmpeg"));
+        std::fs::write(&ffmpeg_path, b"fake ffmpeg").expect("write fake ffmpeg");
+        let complete = youtube.binary_status();
+        assert!(complete.yt_dlp_present);
+        assert!(complete.ffmpeg_present);
+        assert_eq!(complete.binaries_dir, dir.path());
     }
 
     fn invalid_reason(input: &str) -> &'static str {

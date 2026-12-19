@@ -27,11 +27,18 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "0001_init",
-    sql: include_str!("../migrations/0001_init.sql"),
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "0001_init",
+        sql: include_str!("../migrations/0001_init.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "0002_job_note",
+        sql: include_str!("../migrations/0002_job_note.sql"),
+    },
+];
 
 const SCHEMA_VERSION_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -239,8 +246,8 @@ pub(crate) fn insert_job(
         "INSERT INTO jobs (
             id, video_id, track_name, artist_name, all_artists,
             use_artist_in_filename, filename, requested_by, state,
-            output_path, reason, progress, created_at, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            output_path, reason, progress, created_at, updated_at, note
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             job.id,
             job.video_id,
@@ -256,6 +263,7 @@ pub(crate) fn insert_job(
             i64::from(job.progress),
             job.created_at,
             job.updated_at,
+            job.note.as_deref(),
         ],
     )
     .map_err(|source| db_err("insert job", source))?;
@@ -338,7 +346,7 @@ pub(crate) fn load_job(conn: &Connection, job_id: &str) -> Result<Option<StoredJ
         .query_row(
             "SELECT id, video_id, track_name, artist_name, all_artists,
                     use_artist_in_filename, filename, requested_by, state,
-                    output_path, reason, progress, created_at, updated_at
+                    output_path, reason, progress, created_at, updated_at, note
              FROM jobs WHERE id = ?1",
             params![job_id],
             RawJobRow::from_row,
@@ -353,7 +361,7 @@ pub(crate) fn load_jobs_by_video(conn: &Connection, video_id: &str) -> Result<Ve
         .prepare(
             "SELECT id, video_id, track_name, artist_name, all_artists,
                     use_artist_in_filename, filename, requested_by, state,
-                    output_path, reason, progress, created_at, updated_at
+                    output_path, reason, progress, created_at, updated_at, note
              FROM jobs WHERE video_id = ?1 ORDER BY created_at ASC, rowid ASC",
         )
         .map_err(|source| db_err("prepare jobs by video query", source))?;
@@ -370,7 +378,7 @@ pub(crate) fn load_jobs_by_video(conn: &Connection, video_id: &str) -> Result<Ve
 pub(crate) fn load_jobs(conn: &Connection, filter: &JobFilter) -> Result<Vec<StoredJob>> {
     let select = "SELECT id, video_id, track_name, artist_name, all_artists,
                          use_artist_in_filename, filename, requested_by, state,
-                         output_path, reason, progress, created_at, updated_at
+                         output_path, reason, progress, created_at, updated_at, note
                   FROM jobs";
     let order = " ORDER BY created_at ASC, rowid ASC";
 
@@ -434,6 +442,7 @@ struct RawJobRow {
     progress: i64,
     created_at: String,
     updated_at: String,
+    note: Option<String>,
 }
 
 impl RawJobRow {
@@ -453,6 +462,7 @@ impl RawJobRow {
             progress: row.get(11)?,
             created_at: row.get(12)?,
             updated_at: row.get(13)?,
+            note: row.get(14)?,
         })
     }
 
@@ -519,6 +529,8 @@ impl RawJobRow {
                 use_artist_in_filename: self.use_artist_in_filename,
                 filename: self.filename,
                 requested_by,
+                note: self.note,
+                approval_reason: pending_reason,
                 state,
                 progress,
                 created_at: self.created_at,

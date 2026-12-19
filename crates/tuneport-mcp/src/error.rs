@@ -138,6 +138,17 @@ pub(crate) fn sanitize_core_error(error: &CoreError, music_dir: &Path) -> String
         CoreError::ConfigDirUnavailable => {
             "could not resolve the system config directory".to_owned()
         }
+        CoreError::ConfigFile { operation, .. } => {
+            format!("app config file operation `{operation}` failed")
+        }
+        CoreError::ConfigMalformed { .. } => "app config file is malformed".to_owned(),
+        CoreError::ConfigInvalid { field, .. } => {
+            format!("invalid app config value for `{field}`")
+        }
+        CoreError::ConfigEncode { .. } => "failed to encode app config file".to_owned(),
+        CoreError::InvalidQueueConfig { field, .. } => {
+            format!("invalid configuration value for `{field}`")
+        }
         CoreError::TokenStore { operation, .. } => format!(
             "Spotify token store operation `{operation}` failed; reconnect Spotify in the Tuneport app"
         ),
@@ -207,6 +218,7 @@ pub(crate) fn sanitize_core_error(error: &CoreError, music_dir: &Path) -> String
         CoreError::YoutubeDownload { video_id, .. } => {
             format!("YouTube download failed for video {video_id}")
         }
+        CoreError::YoutubeUpdate { .. } => "YouTube binary update failed".to_owned(),
         CoreError::Database { operation, .. } => {
             format!("queue database operation `{operation}` failed")
         }

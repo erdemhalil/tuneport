@@ -308,13 +308,21 @@ impl Executor {
 
     /// Spawns as many eligible `Queued` jobs as capacity and the gate 5 rate
     /// cap allow, FIFO. Returns the state after filling available slots.
+    ///
+    /// The live queue config is read on every slot check so
+    /// [`Queue::reconfigure`] applies to the next dispatch without a restart:
+    /// `concurrent_downloads` bounds in-flight tasks, `hourly_download_cap`
+    /// is checked before each start, and `music_dir` is snapshotted for each
+    /// dispatched job's confinement/destination. Lowering concurrency below
+    /// the current in-flight count never cancels running tasks; no new jobs
+    /// start until the count drops below the new limit.
     fn dispatch_available(&self, tasks: &mut JoinSet<()>) -> Result<DispatchOutcome> {
-        let config = self.inner.queue.config();
-        let capacity = config.concurrent_downloads;
         loop {
             if self.inner.shutdown.load(Ordering::Acquire) {
                 return Ok(DispatchOutcome::Shutdown);
             }
+            let config = self.inner.queue.config();
+            let capacity = config.concurrent_downloads;
             if capacity == 0 {
                 return Ok(DispatchOutcome::Idle);
             }
@@ -357,9 +365,10 @@ impl Executor {
                 Err(error) => return Err(error),
             }
 
-            // Gate 1 defense in depth: recompute the destination from
-            // music_dir + the persisted job fields and fail closed.
-            let destination = match destination_for_job(&config.music_dir, &job) {
+            // Gate 1 defense in depth: recompute the destination from the
+            // current music_dir + the persisted job fields and fail closed.
+            let music_dir = config.music_dir;
+            let destination = match destination_for_job(&music_dir, &job) {
                 Ok(destination) => destination,
                 Err(error) => {
                     tracing::warn!(
@@ -376,7 +385,7 @@ impl Executor {
 
             let executor = self.clone();
             tasks.spawn(async move {
-                executor.run_job(job, destination).await;
+                executor.run_job(job, destination, music_dir).await;
             });
         }
     }
@@ -437,9 +446,8 @@ impl Executor {
         }
     }
 
-    async fn run_job(&self, job: DownloadJob, destination: PathBuf) {
+    async fn run_job(&self, job: DownloadJob, destination: PathBuf, music_dir: PathBuf) {
         let job_id = job.id.clone();
-        let music_dir = self.inner.queue.config().music_dir.clone();
         if let Err(source) = tokio::fs::create_dir_all(&music_dir).await {
             let reason = redact_urls(
                 &Error::Io {

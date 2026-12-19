@@ -39,6 +39,13 @@ impl Youtube {
     /// path.
     pub async fn download_mp3(&self, video: &Video, dest, progress: F)
         -> Result<PathBuf>;
+
+    /// Whether the managed yt-dlp/ffmpeg binaries exist in `binaries_dir`.
+    pub fn binary_status(&self) -> BinaryStatus;
+
+    /// Updates the managed yt-dlp binary through the crate's update
+    /// passthrough (Settings "check for updates").
+    pub async fn update_binaries(&self) -> Result<()>;
 }
 
 pub struct SearchResult {
@@ -236,8 +243,9 @@ above (M1e) now requires 320 kbps (or max).
 
 Video downloads; playlists/channels; live streams; cookies or
 browser-cookie import; age-restricted content workarounds; download
-resume; proxy support. The wrapper exposes exactly the three operations
-above.
+resume; proxy support. The wrapper exposes exactly the three media
+operations above plus the `binary_status`/`update_binaries` passthrough
+required by `01-architecture.md` and `07-ui.md`.
 
 ## Fallback (owner-gated)
 

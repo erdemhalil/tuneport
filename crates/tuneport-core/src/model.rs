@@ -26,6 +26,25 @@ pub struct Track {
     pub explicit: bool,
 }
 
+/// One YouTube candidate for a track.
+///
+/// `confidence` is `Some(0..=100)` only after the candidate was scored
+/// against a reference track duration (the match flow); raw search results
+/// leave it `None` and UI/MCP render it as "n/a". `explicit` and `clean` are
+/// independent keyword-heuristic flags computed from title/channel (parity
+/// P6).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MatchCandidate {
+    pub video_id: String,
+    pub title: String,
+    pub channel: Option<String>,
+    pub duration_secs: Option<u64>,
+    pub confidence: Option<u8>,
+    pub explicit: bool,
+    pub clean: bool,
+    pub thumbnail: Option<String>,
+}
+
 /// The kind of a browsable Spotify collection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

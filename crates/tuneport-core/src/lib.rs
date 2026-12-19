@@ -9,6 +9,7 @@
 
 mod error;
 mod filename;
+pub mod matching;
 pub mod model;
 pub mod queue;
 pub mod spotify;
@@ -17,10 +18,15 @@ pub mod youtube;
 
 pub use error::{Error, Result};
 pub use filename::{build_mp3_filename, extract_featured_artists, sanitize_track_filename};
+pub use matching::{
+    AutoMatchDecision, AutoMatchResult, DEFAULT_MATCH_QUERY_SUFFIX, DEFAULT_MATCH_SEARCH_LIMIT,
+    MatchOptions, auto_match_track, build_match_query, classify_auto_match, duration_confidence,
+    is_youtube_content_clean, is_youtube_content_explicit, match_track, rank_candidates,
+};
 pub use model::{
     ApprovalReason, Collection, CollectionKind, CollectionPage, DownloadJob, Initiator, JobFilter,
-    JobState, JobStateKind, LIKED_SONGS_COLLECTION_ID, LIKED_SONGS_NAME, ProposalOutcome,
-    ProposedItem, Track, TrackPage,
+    JobState, JobStateKind, LIKED_SONGS_COLLECTION_ID, LIKED_SONGS_NAME, MatchCandidate,
+    ProposalOutcome, ProposedItem, Track, TrackPage,
 };
 pub use queue::{
     CONFINEMENT_FAILURE_REASON, DEFAULT_CONCURRENT_DOWNLOADS, DEFAULT_CONFIDENCE_FLOOR,

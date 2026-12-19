@@ -6,6 +6,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The virtual collection id for Spotify's Liked Songs (parity P7).
@@ -15,7 +16,7 @@ pub const LIKED_SONGS_COLLECTION_ID: &str = "liked_songs";
 pub const LIKED_SONGS_NAME: &str = "Liked Songs";
 
 /// A Spotify track, normalized across Liked Songs and playlists.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Track {
     pub id: String,
     pub name: String,
@@ -33,7 +34,7 @@ pub struct Track {
 /// leave it `None` and UI/MCP render it as "n/a". `explicit` and `clean` are
 /// independent keyword-heuristic flags computed from title/channel (parity
 /// P6).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MatchCandidate {
     pub video_id: String,
     pub title: String,
@@ -46,7 +47,7 @@ pub struct MatchCandidate {
 }
 
 /// The kind of a browsable Spotify collection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CollectionKind {
     LikedSongs,
@@ -55,7 +56,7 @@ pub enum CollectionKind {
 
 /// A browsable collection. Liked Songs is the virtual collection with id
 /// [`LIKED_SONGS_COLLECTION_ID`] and always appears first (parity P7).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Collection {
     pub id: String,
     pub kind: CollectionKind,
@@ -70,7 +71,7 @@ pub struct Collection {
 /// `total`, `limit`, and `offset` are the values Spotify reported in the
 /// response; `tracks` preserves Spotify's item order after skipping entries
 /// that have no playable track (null/local/episode entries).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TrackPage {
     pub tracks: Vec<Track>,
     pub total: u64,
@@ -83,7 +84,7 @@ pub struct TrackPage {
 /// `limit` and `offset` are the Spotify playlist-page values echoed by the
 /// `/v1/me/playlists` response; `total` counts the virtual Liked Songs
 /// collection plus all playlists (parity with the TS app).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CollectionPage {
     pub collections: Vec<Collection>,
     pub total: u64,
@@ -96,20 +97,26 @@ pub struct CollectionPage {
 /// Paths are never supplied by callers: the queue derives the planned
 /// filename from these fields (parity P3) and confines it to the configured
 /// music directory.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProposedItem {
+    /// YouTube video id chosen for the download (11-character id).
     pub video_id: String,
+    /// Track title used for the MP3 filename and audit record.
     pub track_name: String,
+    /// Primary artist name used for the MP3 filename.
     pub artist_name: String,
+    /// All credited artist names used for the MP3 filename.
     pub all_artists: Vec<String>,
+    /// Whether the sanitized artist list is prefixed to the filename (P3).
     pub use_artist_in_filename: bool,
-    /// Present when scored by the match flow; `None` bypasses the confidence
-    /// floor (`specs/05-queue.md`, gate 3).
+    /// Duration confidence (0..=100) from the match flow when scored; `None`
+    /// bypasses the confidence floor (`specs/05-queue.md`, gate 3).
+    #[schemars(range(min = 0, max = 100))]
     pub confidence: Option<u8>,
 }
 
 /// Who initiated a proposal or approval action, recorded in the audit log.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Initiator {
     Human,
@@ -145,7 +152,7 @@ impl FromStr for Initiator {
 }
 
 /// Why a proposed job needs human approval (`specs/05-queue.md`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalReason {
     BatchOverLimit,
@@ -184,7 +191,7 @@ impl FromStr for ApprovalReason {
 ///
 /// The JSON representation is internally tagged by `state` and matches the
 /// `jobs` table's `state`/`output_path`/`reason` columns.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum JobState {
     PendingApproval,
@@ -196,7 +203,7 @@ pub enum JobState {
 }
 
 /// Payload-free view of a job state, used for filtering and DB state text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JobStateKind {
     PendingApproval,
@@ -256,7 +263,7 @@ impl FromStr for JobStateKind {
 /// dedupe, collision handling, and the M3b executor all use the same name.
 /// The state payload (`output_path` or `reason`) is flattened into the JSON
 /// object alongside the other fields.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DownloadJob {
     pub id: String,
     pub video_id: String,
@@ -279,7 +286,7 @@ pub struct DownloadJob {
 }
 
 /// Result of one item in a [`crate::Queue::propose`] batch.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum ProposalOutcome {
     /// Newly queued, or the existing `Queued`/`Active` job for the same

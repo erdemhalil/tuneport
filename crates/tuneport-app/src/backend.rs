@@ -55,7 +55,6 @@ const TRACK_PAGE_SIZE: u32 = 25;
 /// executor's broadcast channel.
 const POLL_INTERVAL: Duration = Duration::from_millis(200);
 
-/// Largest image response accepted for album art.
 const MAX_ART_BYTES: usize = 4 * 1024 * 1024;
 
 /// Filesystem locations the backend owns. Production resolves the
@@ -86,8 +85,6 @@ impl BackendPaths {
         })
     }
 
-    /// Test paths rooted at `root` (`config.toml`, `tuneport.db`, `bin/`,
-    /// `spotify_token.json`).
     pub fn for_test_root(root: &Path) -> Self {
         Self {
             config_path: root.join("config.toml"),
@@ -123,7 +120,6 @@ pub enum Command {
         collection_id: String,
         offset: u64,
     },
-    /// Run the core match flow for one track.
     MatchTrack {
         track: Track,
     },
@@ -136,22 +132,17 @@ pub enum Command {
         items: Vec<ProposedItem>,
         note: Option<String>,
     },
-    /// Human-only approval of a `PendingApproval` job.
     ApproveJob {
         job_id: String,
     },
-    /// Human-only rejection of a `PendingApproval` job.
     RejectJob {
         job_id: String,
         reason: String,
     },
-    /// Validate, save, and live-apply a new configuration.
     SaveSettings {
         config: Config,
     },
-    /// Run the managed yt-dlp update passthrough.
     UpdateBinaries,
-    /// Retry managed binary setup after a failure.
     RetryYoutube,
 }
 

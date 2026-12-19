@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
-/// Current on-disk token file version.
 const TOKEN_FILE_VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
@@ -51,7 +50,6 @@ impl TokenStore {
         Self { path: path.into() }
     }
 
-    /// The exact file path backing this store.
     pub fn path(&self) -> &Path {
         &self.path
     }

@@ -71,7 +71,6 @@ filename, requested_by (human|agent), progress (0..=100), created_at/updated_at,
 confined to music_dir. Approvals are human-only: agents cannot approve, reject, or mutate jobs; telling the user \
 which pending job_ids need review is the only path.";
 
-/// Request for `list_tracks`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct ListTracksRequest {
     /// Collection id: `"liked_songs"` for Liked Songs or a playlist id from `list_collections`.
@@ -83,7 +82,6 @@ pub(crate) struct ListTracksRequest {
     pub offset: u64,
 }
 
-/// Track fields accepted by `match_track`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct MatchTrackInput {
     /// Track title (non-blank).
@@ -94,17 +92,14 @@ pub(crate) struct MatchTrackInput {
     pub duration_ms: u64,
 }
 
-/// Request for `match_track`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct MatchTrackRequest {
-    /// Track to match against YouTube candidates.
     pub track: MatchTrackInput,
     /// Maximum number of candidates (1..=15).
     #[schemars(range(min = 1, max = 15))]
     pub limit: u32,
 }
 
-/// Request for `search_youtube`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct SearchYoutubeRequest {
     /// Search query text (non-blank).
@@ -114,7 +109,6 @@ pub(crate) struct SearchYoutubeRequest {
     pub limit: u32,
 }
 
-/// Request for `queue_downloads`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub(crate) struct QueueDownloadsRequest {
     /// Proposed items; each goes through the core queue grader unchanged.
@@ -135,7 +129,6 @@ pub(crate) struct JobStatusRequest {
     pub all: Option<bool>,
 }
 
-/// Result of `get_limits`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct LimitsResponse {
     /// Confinement root where downloaded MP3 files are saved.
@@ -146,7 +139,6 @@ pub(crate) struct LimitsResponse {
     pub hourly_download_cap: u32,
     /// Confidence (0..=100) below which a proposed item requires human approval.
     pub confidence_floor: u8,
-    /// Number of downloads the executor runs in parallel.
     pub concurrent_downloads: usize,
     /// Non-terminal jobs currently tracked (pending_approval + queued + active).
     pub queue_depth: usize,
@@ -163,5 +155,4 @@ pub(crate) struct ProposalOutcomesResponse {
 /// pagination echo alongside `tracks` and `total`).
 pub(crate) type ListTracksResponse = TrackPage;
 
-/// Output type of `job_status`.
 pub(crate) type JobStatusResponse = Vec<DownloadJob>;

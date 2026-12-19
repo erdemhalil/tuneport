@@ -5,10 +5,8 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 
-/// Spotify authorization endpoint.
 pub const AUTHORIZE_ENDPOINT: &str = "https://accounts.spotify.com/authorize";
 
-/// Spotify token endpoint.
 pub const TOKEN_ENDPOINT: &str = "https://accounts.spotify.com/api/token";
 
 /// Default loopback redirect URI registered in the Spotify dashboard.
@@ -22,7 +20,6 @@ pub const SCOPES: &[&str] = &[
     "user-read-private",
 ];
 
-/// Builds the PKCE authorization URL.
 pub fn authorization_url(
     client_id: &str,
     redirect_uri: &str,
@@ -44,7 +41,6 @@ pub fn authorization_url(
     format!("{AUTHORIZE_ENDPOINT}?{}", query.replace('+', "%20"))
 }
 
-/// Parameters for the PKCE authorization-code token exchange.
 pub struct TokenExchangeParams<'a> {
     pub client_id: &'a str,
     pub code: &'a str,
@@ -63,7 +59,6 @@ impl fmt::Debug for TokenExchangeParams<'_> {
     }
 }
 
-/// Parameters for refreshing an access token with a stored refresh token.
 pub struct RefreshTokenParams<'a> {
     pub client_id: &'a str,
     pub refresh_token: &'a str,

@@ -28,7 +28,6 @@ use tuneport_core::{
 
 use crate::backend::{BackendEvent, BackendHandle, BackendPaths, Command};
 
-/// Top-level destinations reachable from the sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Library,
@@ -37,7 +36,6 @@ pub enum Section {
 }
 
 impl Section {
-    /// Title shown in the main toolbar.
     pub fn title(self) -> &'static str {
         match self {
             Self::Library => "Library",
@@ -57,7 +55,6 @@ pub enum SpotifyState {
 }
 
 impl SpotifyState {
-    /// Whether the UI should present the connected library surface.
     pub fn is_connected(self) -> bool {
         matches!(self, Self::Connected)
     }
@@ -79,13 +76,11 @@ impl OpError {
         }
     }
 
-    /// Single-line contextual message, e.g. `Could not load tracks: …`.
     pub fn message(&self) -> String {
         format!("{}: {}", self.operation, self.detail)
     }
 }
 
-/// Tone of a transient UI message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToastTone {
     Success,
@@ -147,7 +142,6 @@ pub struct LibraryState {
     pub collections_limit: u32,
     pub collections_loading: bool,
     pub collections_error: Option<OpError>,
-    /// The collection whose tracks view is open, if any.
     pub selected_collection: Option<String>,
     pub tracks: Vec<Track>,
     pub tracks_total: u64,
@@ -167,7 +161,6 @@ pub enum MatchState {
     Error(OpError),
 }
 
-/// Background yt-dlp/ffmpeg setup state shown in Settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum YoutubeUiState {
     NotStarted,
@@ -176,7 +169,6 @@ pub enum YoutubeUiState {
     Failed(OpError),
 }
 
-/// MCP endpoint state shown in Settings.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct McpUiState {
     pub starting: bool,
@@ -185,7 +177,6 @@ pub struct McpUiState {
     pub error: Option<OpError>,
 }
 
-/// A field-level validation error produced before or during settings save.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldError {
     pub field: &'static str,
@@ -241,7 +232,6 @@ impl SettingsDraft {
         draft
     }
 
-    /// Replaces every field from `config` (used on load and after a save).
     pub fn sync_from(&mut self, config: &Config) {
         self.music_dir
             .replace_text(config.music_dir.display().to_string());
@@ -265,7 +255,6 @@ impl SettingsDraft {
         self.saving = false;
     }
 
-    /// Whether any field differs from the saved config.
     pub fn is_dirty(&self, config: &Config) -> bool {
         self.music_dir.text.trim() != config.music_dir.display().to_string()
             || self.confidence_floor.text.trim() != config.confidence_floor.to_string()
@@ -335,7 +324,6 @@ impl SettingsDraft {
     }
 }
 
-/// Open reject-reason dialog for one pending job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RejectDialog {
     pub job_id: String,
@@ -376,27 +364,19 @@ pub fn confined_output_path(music_dir: &Path, job: &DownloadJob) -> Result<PathB
     Ok(expected)
 }
 
-/// The single UI-thread application state.
 pub struct AppState {
-    /// Selected top-level destination.
     pub section: Section,
     /// Sidebar pane width/open state owned by `rune-kit`'s `SplitView`.
     pub sidebar: PaneState,
     /// Last loaded `config.toml` values (defaults before the backend loads).
     pub config: Config,
-    /// Editable Settings form.
     pub settings: SettingsDraft,
-    /// Spotify OAuth/connection state.
     pub spotify: SpotifyState,
-    /// Library browse data.
     pub library: LibraryState,
     /// Track ids selected for batch actions on the current tracks page.
     pub selected_tracks: HashSet<String>,
-    /// Track id shown in the match panel.
     pub active_track: Option<String>,
-    /// Per-track match results/state.
     pub matches: HashMap<String, MatchState>,
-    /// Chosen candidate video id per track id.
     pub picked_candidates: HashMap<String, String>,
     /// Jobs loaded from the queue (newest state from core on refresh).
     pub jobs: Vec<DownloadJob>,
@@ -405,17 +385,12 @@ pub struct AppState {
     /// Reject dialog metadata; the reason text lives in `reject_reason`.
     pub reject_dialog: Option<RejectDialog>,
     pub reject_reason: TextEdit,
-    /// Managed yt-dlp/ffmpeg setup state.
     pub youtube: YoutubeUiState,
-    /// True while Settings' "Check for updates" is running.
     pub binaries_updating: bool,
-    /// Loopback MCP server state.
     pub mcp: McpUiState,
-    /// Current transient message, if any.
     pub toast: Option<Toast>,
     /// Decoded cover art by URL (seeded scene SVGs or backend-fetched bytes).
     pub art: HashMap<String, Image>,
-    /// URLs already requested from the backend.
     pub art_requested: HashSet<String>,
     pub(crate) art_cache: Option<ImageCache>,
     /// Background task channels; `None` during headless scenes/snapshots.
@@ -523,16 +498,11 @@ impl AppState {
         }
     }
 
-    /// Sends a command to the background task if it is running.
     pub fn send_command(&self, command: Command) -> bool {
         self.backend
             .as_ref()
             .is_some_and(|backend| backend.send(command))
     }
-
-    // ---------------------------------------------------------------------
-    // Artwork
-    // ---------------------------------------------------------------------
 
     fn ensure_art_cache(&mut self) -> &ImageCache {
         let waker = self.waker.clone().unwrap_or_else(|| Arc::new(|| {}));
@@ -555,10 +525,6 @@ impl AppState {
         let image = cache.load(bytes);
         self.art.insert(key.to_owned(), image);
     }
-
-    // ---------------------------------------------------------------------
-    // Navigation / library actions (presentation → backend commands)
-    // ---------------------------------------------------------------------
 
     pub fn connect_spotify(&mut self) {
         if self.spotify == SpotifyState::Connecting {
@@ -879,10 +845,6 @@ impl AppState {
             self.toast = Some(Toast::error(&error));
         }
     }
-
-    // ---------------------------------------------------------------------
-    // Settings / binaries
-    // ---------------------------------------------------------------------
 
     pub fn submit_settings(&mut self) {
         if self.settings.saving {

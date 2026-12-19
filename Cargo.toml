@@ -19,15 +19,17 @@ tuneport-mcp = { path = "crates/tuneport-mcp" }
 # Rune UI framework (spec 07-ui.md): pinned by git rev; upgrades are deliberate,
 # one rev at a time, with the snapshot suite green before and after.
 # `default-features = false`: Rune's defaults pull media playback/recording,
-# spellcheck, D-Bus, web/video, and unused image codecs. Enable only what the
-# app uses: debug-build headless scene/script tooling (`devtools`, `headless`,
-# `json`), the native desktop window shell, embedded fonts (deterministic
-# snapshots), text editing/selection and virtual lists, accessibility tree,
-# core rendering behavior (`animated`, `cpu-boot`, `layer-effects`,
-# `uber-shaders`, `retained-paint`, `partial-damage`), and the PNG/JPEG/SVG
-# image path (`png`, `jpeg`, `svg`, `icons`; `svg` covers the vector-only
-# generated cover art and colour SVG icons without `svg-raster`'s embedded
-# GIF/WebP decoders).
+# spellcheck, web/video, and unused image codecs. Enable only what the
+# app uses on every platform: debug-build headless scene/script tooling
+# (`devtools`, `headless`, `json`), the native desktop window shell, embedded
+# fonts (deterministic snapshots), text editing/selection and virtual lists,
+# accessibility tree, core rendering behavior (`animated`, `cpu-boot`,
+# `layer-effects`, `uber-shaders`, `retained-paint`, `partial-damage`), and the
+# PNG/JPEG/SVG image path (`png`, `jpeg`, `svg`, `icons`; `svg` covers the
+# vector-only generated cover art and colour SVG icons without `svg-raster`'s
+# embedded GIF/WebP decoders).
+# Target-specific platform backends (macOS Metal/menus, Linux X11/D-Bus) are
+# enabled in crates/tuneport-app/Cargo.toml so Windows builds stay lean.
 rune = { git = "https://github.com/anomalyco/rune", rev = "e6ab1815ffe7519dd0fdaf20ff97bbe2365be718", default-features = false, features = [
     "a11y-tree",
     "accessibility",

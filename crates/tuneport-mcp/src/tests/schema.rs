@@ -142,7 +142,6 @@ async fn tool_registry_exact_set_no_approve_reject_and_schemas_match_spec() {
         );
     }
 
-    // --- descriptions state side effects and limits ---
     let read_only = [
         "get_limits",
         "list_collections",
@@ -219,7 +218,6 @@ async fn tool_registry_exact_set_no_approve_reject_and_schemas_match_spec() {
             .contains("exactly one")
     );
 
-    // --- input schemas ---
     let get_limits_input = schema_value(&tool(&tools, "get_limits").input_schema);
     assert_eq!(get_limits_input["properties"], serde_json::json!({}));
     let list_collections_input = schema_value(&tool(&tools, "list_collections").input_schema);
@@ -302,7 +300,6 @@ async fn tool_registry_exact_set_no_approve_reject_and_schemas_match_spec() {
         "job_status fields are individually optional with exclusive-shape validation in the tool"
     );
 
-    // --- annotations reflect read-only vs write ---
     assert_eq!(
         tool(&tools, "get_limits")
             .annotations
@@ -318,7 +315,6 @@ async fn tool_registry_exact_set_no_approve_reject_and_schemas_match_spec() {
         Some(false)
     );
 
-    // --- output schemas exist with expected top-level shapes/fields ---
     let limits_output = schema_value(tool(&tools, "get_limits").output_schema.as_ref().unwrap());
     let limits_text = limits_output.to_string();
     for field in [

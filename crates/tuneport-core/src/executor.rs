@@ -29,7 +29,6 @@ use crate::store::format_timestamp;
 const RATE_WINDOW_HOURS: i64 = 1;
 /// How often the background loop re-checks the rate window while jobs wait.
 const RATE_LIMIT_RECHECK_INTERVAL: Duration = Duration::from_millis(250);
-/// Capacity of the in-process progress broadcast channel.
 const PROGRESS_EVENT_CAPACITY: usize = 256;
 
 /// Progress callback passed to [`Downloader::download_mp3`].
@@ -91,7 +90,6 @@ impl Downloader for crate::youtube::Youtube {
 /// when a job leaves `Active`); subscribers retain the last event they saw.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProgressEvent {
-    /// The job this progress belongs to.
     pub job_id: String,
     /// Whole-percent progress in `0..=100`.
     pub progress: u8,

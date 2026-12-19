@@ -46,7 +46,6 @@ pub struct MatchCandidate {
     pub thumbnail: Option<String>,
 }
 
-/// The kind of a browsable Spotify collection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CollectionKind {
@@ -310,7 +309,6 @@ pub enum ProposalOutcome {
     },
 }
 
-/// Query filter for [`crate::Queue::list`].
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub enum JobFilter {
     #[default]

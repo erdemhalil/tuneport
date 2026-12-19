@@ -2,15 +2,11 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
-/// Errors produced by core domain operations.
 #[derive(Debug, Error)]
 pub enum Error {
-    /// A filesystem operation failed.
     #[error("I/O error at {path}: {source}")]
     Io {
-        /// The path the operation was working on.
         path: PathBuf,
-        /// The underlying I/O error.
         #[source]
         source: std::io::Error,
     },
@@ -179,7 +175,6 @@ pub enum Error {
     InvalidVideoRef {
         /// The rejected reference, as supplied by the caller.
         reference: String,
-        /// Why the reference was rejected.
         reason: &'static str,
     },
 
@@ -199,10 +194,8 @@ pub enum Error {
         source: Box<yt_dlp::error::Error>,
     },
 
-    /// A YouTube search through the `yt-dlp` crate failed.
     #[error("YouTube search failed for query {query:?}: {}", redact_source(source))]
     YoutubeSearch {
-        /// The search query that was sent.
         query: String,
         /// The original error from the `yt-dlp` crate; its message is
         /// rendered with absolute URLs redacted. Boxed to keep [`Error`] small.
@@ -210,7 +203,6 @@ pub enum Error {
         source: Box<yt_dlp::error::Error>,
     },
 
-    /// Resolving a YouTube video reference through the `yt-dlp` crate failed.
     #[error("YouTube resolve failed for {video_ref}: {}", redact_source(source))]
     YoutubeResolve {
         /// The canonicalized video reference (watch URL) that was resolved.
@@ -221,14 +213,11 @@ pub enum Error {
         source: Box<yt_dlp::error::Error>,
     },
 
-    /// Downloading a YouTube video's audio as MP3 through the `yt-dlp` crate
-    /// failed.
     #[error(
         "YouTube MP3 download failed for video {video_id}: {}",
         redact_source(source)
     )]
     YoutubeDownload {
-        /// The video id being downloaded.
         video_id: String,
         /// The original error from the `yt-dlp` crate; its message is
         /// rendered with absolute URLs redacted. Boxed to keep [`Error`] small.
@@ -236,18 +225,14 @@ pub enum Error {
         source: Box<yt_dlp::error::Error>,
     },
 
-    /// A config file read, write, or atomic-replace operation failed.
     #[error("config file operation `{operation}` failed for {path}: {source}")]
     ConfigFile {
-        /// The config (or temporary) file the operation was working on.
         path: PathBuf,
-        /// Which filesystem step failed.
         operation: &'static str,
         #[source]
         source: std::io::Error,
     },
 
-    /// A config file contained malformed TOML or wrong value types.
     #[error("config file at {path} is malformed: {source}")]
     ConfigMalformed {
         path: PathBuf,
@@ -255,7 +240,6 @@ pub enum Error {
         source: Box<toml::de::Error>,
     },
 
-    /// A config file carried values outside the valid ranges.
     #[error("invalid config value for `{field}` at {path}: {detail}")]
     ConfigInvalid {
         path: PathBuf,
@@ -263,7 +247,6 @@ pub enum Error {
         detail: String,
     },
 
-    /// A config file could not be encoded as TOML.
     #[error("failed to encode config file at {path}: {source}")]
     ConfigEncode {
         path: PathBuf,
@@ -275,7 +258,6 @@ pub enum Error {
     #[error("invalid configuration value for `{field}`: {detail}")]
     InvalidQueueConfig { field: &'static str, detail: String },
 
-    /// Updating the managed YouTube binary through the `yt-dlp` crate failed.
     #[error(
         "YouTube binary update failed for binaries directory {}: {}",
         .binaries_dir.display(),
@@ -290,7 +272,6 @@ pub enum Error {
         source: Box<yt_dlp::error::Error>,
     },
 
-    /// A SQLite operation failed.
     #[error("SQLite operation `{operation}` failed: {source}")]
     Database {
         operation: &'static str,
@@ -302,11 +283,9 @@ pub enum Error {
     #[error("the queue store lock is poisoned")]
     StoreLockPoisoned,
 
-    /// SQLite did not switch the database file into WAL mode.
     #[error("SQLite database at {path} did not enable WAL mode (got {mode:?})")]
     WalModeNotEnabled { path: PathBuf, mode: String },
 
-    /// The database schema is newer than this binary supports.
     #[error("database schema version {found} is newer than supported version {supported}")]
     UnsupportedSchema { found: i64, supported: i64 },
 
@@ -318,11 +297,9 @@ pub enum Error {
         source: serde_json::Error,
     },
 
-    /// A job id was not found in the store.
     #[error("download job {job_id} not found")]
     JobNotFound { job_id: String },
 
-    /// A requested state transition is illegal in the queue state machine.
     #[error("illegal job state transition for job {job_id}: {from} -> {to}")]
     InvalidTransition {
         job_id: String,
@@ -330,15 +307,12 @@ pub enum Error {
         to: &'static str,
     },
 
-    /// A persisted job row could not be decoded into a valid state.
     #[error("stored job {job_id} has invalid data: {detail}")]
     InvalidStoredState { job_id: String, detail: String },
 
-    /// A progress update targeted a job that is not `Active`.
     #[error("cannot update progress for job {job_id}: job is {state}, not active")]
     ProgressOnInactiveJob { job_id: String, state: &'static str },
 
-    /// A progress percentage was outside `0..=100`.
     #[error("invalid progress {progress} for job {job_id}; expected 0..=100")]
     InvalidProgress { job_id: String, progress: u8 },
 
@@ -432,7 +406,6 @@ fn find_url_start(message: &str) -> Option<usize> {
         .min()
 }
 
-/// Convenience result alias used throughout the core crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[cfg(test)]

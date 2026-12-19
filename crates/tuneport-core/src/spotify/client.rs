@@ -20,7 +20,6 @@ use super::pkce::{Pkce, generate_state};
 use super::token_store::TokenStore;
 use crate::error::{Error, Result};
 
-/// Production Spotify Web API base URL.
 pub const API_BASE_URL: &str = "https://api.spotify.com";
 
 /// Refresh proactively once less than this much access-token validity remains.
@@ -35,8 +34,6 @@ const MAX_RATE_LIMIT_RETRIES: u8 = 1;
 /// potentially the UI) for an unbounded time.
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
 
-/// Configuration for a [`SpotifyClient`].
-///
 /// Client id and redirect URI come from app config (`spotify_client_id`,
 /// `spotify_redirect_uri`); tests and callers may override the endpoints and
 /// token file path explicitly.
@@ -94,8 +91,6 @@ struct Session {
     access: Option<AccessToken>,
 }
 
-/// Authenticated Spotify client.
-///
 /// The refresh token is persisted through [`TokenStore`]; access tokens live
 /// only in memory. Concurrent refreshes are serialized by an async mutex.
 pub struct SpotifyClient {

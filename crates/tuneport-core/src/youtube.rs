@@ -28,15 +28,12 @@ pub use yt_dlp::model::Video;
 pub struct SearchResult {
     /// The 11-character YouTube video id.
     pub video_id: String,
-    /// The video title.
     pub title: String,
     /// The channel/uploader display name, when reported.
     pub channel: Option<String>,
     /// The video duration in whole seconds, when reported.
     pub duration_secs: Option<u64>,
-    /// A thumbnail URL, when reported.
     pub thumbnail: Option<String>,
-    /// The video URL reported by the extractor.
     pub url: String,
 }
 
@@ -51,7 +48,6 @@ const MP3_AUDIO_BITRATE: &str = "320k";
 /// Settings).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BinaryStatus {
-    /// The directory that should hold the managed binaries.
     pub binaries_dir: PathBuf,
     /// Whether the OS-specific `yt-dlp` executable exists in `binaries_dir`.
     pub yt_dlp_present: bool,
@@ -59,7 +55,6 @@ pub struct BinaryStatus {
     pub ffmpeg_present: bool,
 }
 
-/// YouTube client: search, resolve metadata, and download audio as MP3.
 pub struct Youtube {
     downloader: Downloader,
     binaries_dir: PathBuf,

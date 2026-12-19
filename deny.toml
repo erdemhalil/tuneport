@@ -29,4 +29,8 @@ exceptions = [
     { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
     # Transitive via flate2 in yt-dlp's dependency tree.
     { crate = "zlib-rs", allow = ["Zlib"] },
+    # OWNER APPROVAL PENDING (do not merge until approved, see PR body).
+    # Rune's bundled Inter and IBM Plex Mono font files (`rune-text-fonts`) are
+    # OFL-1.1; crate code stays MIT. Notices: THIRD_PARTY_NOTICES.md.
+    { crate = "rune-text-fonts", allow = ["OFL-1.1"] },
 ]
